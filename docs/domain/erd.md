@@ -50,7 +50,7 @@
 
 2026-11-20 주민 메시지 발송 설정은 폐기했습니다. 과거 적용된 Migration 이력은 유지하며 `V20261120113624__remove_resident_notification_setting.sql`이 전용 설정 컬럼과 제약을 제거합니다. 현재 주민·연락처·관계 자료는 유지합니다.
 
-관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 상담 연결·차량 자료의 저장 구조는 후속 설계이며 채널톡 식별정보로 `property_members` 권한을 대신하지 않습니다.
+관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 상담 연결·주민 차량 요청 구조는 후속 설계이며 채널톡 식별정보로 `property_members` 권한을 대신하지 않습니다. 주민 차량은 아래 [주민 차량 저장](#주민-차량-저장)과 [차량 API](../api/vehicleManagementApi.md)를 따릅니다. 방문 차량의 저장은 아래 [방문 차량 저장](#방문-차량-저장)을 따르며 후속 승인 정책은 [차량 관리 기획](../plans/vehicleManagement.md)을 참조합니다.
 
 주민 링크의 `notice_access_links`는 다음 필드를 저장합니다. Migration: `V20261114041732__add_resident_notice_access.sql`.
 
@@ -1371,7 +1371,7 @@ Soft Delete 없음.
 | --- | --- | --- | --- |
 | id | uuid | N | PK |
 | property_id | uuid | N | 관리대상 |
-| bank_transaction_id | uuid | Y | 은행 출금 원본, UNIQUE. BANK_IMPORT는 필수, MANUAL은 null |
+| bank_transaction_id | uuid | Y | 은행 출금 원본, UNIQUE. BANK_IMPORT는 필수, MANUAL은 미연결 null·연결 후 원본 ID |
 | source_type | varchar(20) | N | BANK_IMPORT / MANUAL |
 | bank_account_id | uuid | N | 같은 관리대상의 실제 출금 통장 |
 | expense_date | date | N | 실제 출금일 |
@@ -1467,12 +1467,24 @@ Soft Delete 없음.
 
 `expenses`에 `source_type varchar(20) NOT NULL`, `bank_account_id uuid NOT NULL`, `expense_date date NOT NULL`을 추가합니다. 기존 은행 지출의 통장·날짜는 원본에서 보정하고 ID·금액·암호문·배분을 유지합니다. 기존 삭제된 원본의 지출도 보정하며 소프트 삭제 상태를 되돌리지 않습니다. 같은 관리대상의 통장 복합 FK와 통장·날짜 조회 인덱스를 추가합니다.
 
-`bank_transaction_id`와 `rule_key`는 nullable로 바꾸되 CHECK로 출처별 구조를 제한합니다. BANK_IMPORT는 기존 은행 원본·규칙 키가 필수이고 MANUAL은 둘 다 null, save_as_rule=false입니다. 수동 지출 ID는 요청 UUID입니다. 기존 `expense_allocations`를 재사용해 합계·비율·균등 금액을 커밋 시 검증합니다. 지출·배분 본문의 UPDATE·DELETE 금지(수동 지출의 삭제 감사는 2026-11-07 후속 예외), 기존 은행 원본 방향·금액·통장·날짜 보호와 선택 삭제 감사를 유지합니다. 수동 출금은 은행 원본이나 확인 잔액을 만들지 않습니다.
+`bank_transaction_id`와 `rule_key`는 nullable로 바꾸되 CHECK로 출처별 구조를 제한합니다. BANK_IMPORT는 기존 은행 원본·규칙 키가 필수이고 MANUAL은 규칙 키 null·save_as_rule=false입니다. 2026-11-27부터 MANUAL의 bank_transaction_id는 유효한 명시적 연결에서만 설정할 수 있습니다. 수동 지출 ID는 요청 UUID입니다. 기존 `expense_allocations`를 재사용해 합계·비율·균등 금액을 커밋 시 검증합니다. 지출·배분 본문의 UPDATE·DELETE 금지(수동 지출의 삭제 감사는 2026-11-07 후속 예외), 기존 은행 원본 방향·금액·통장·날짜 보호와 선택 삭제 감사를 유지합니다. 수동 출금은 은행 원본이나 확인 잔액을 만들지 않습니다.
 
 
 ## 후속 저장 설계: 지출 취소·은행 연결
 
-2026-11-07 후속으로 수동 지출의 감사 보존 삭제는 구현하며 은행 원본 연결·연결 해제·부분 취소는 미구현입니다. 요청 UUID·행위자·시각·사유와 연결 수명주기를 확정 지출·배분 본문과 분리해 보존하는 설계를 검토합니다. 같은 관리대상·통장·출금 방향·금액과 원본별 활성 연결의 유일성이 필요하지만, 연결 해제·원본 삭제·외부 회수 후 취소의 정책과 상세 DDL은 미정입니다. 기존 불변 트리거와 적용된 Migration을 임의로 바꾸지 않습니다.
+2026-11-07 수동 지출 감사 보존 삭제, 2026-11-27 은행 원본 연결·원본 삭제 후 수동 복귀를 구현했습니다. 별도 연결 해제·부분 취소·확정 지출 병합은 후속 범위입니다. 정책·요청·재시도는 [통장 계약](../api/bankingManagement.md#수동-지출과-은행-출금-연결-2026-11-27)을 따릅니다.
+
+`V20261127045535__link_manual_expenses_to_bank_sources.sql`은 기존 지출·배분을 보정하지 않고 `expense_bank_links` 불변 감사를 추가합니다.
+
+| 컬럼 | 타입 | 제약·의미 |
+| --- | --- | --- |
+| bank_transaction_id | uuid | PK, 관리대상 포함 은행 원본 FK. 한 원본의 최초 연결·재시도 식별 |
+| property_id | uuid | NOT NULL, 관리대상 FK |
+| expense_id | uuid | NOT NULL, 관리대상 포함 기존 지출 FK |
+| linked_by | uuid | NOT NULL, 처리 사용자 FK |
+| linked_at | timestamptz | NOT NULL, 연결 시각 |
+
+활성 연결은 기존 `expenses.bank_transaction_id`의 UNIQUE를 사용합니다. 최초 출처는 MANUAL로 유지하며 본문·과목·배분은 변경하지 않습니다. 불변 트리거의 예외는 미삭제 수동 지출의 최초 은행 연결과 삭제된 은행 원본의 해제뿐입니다. 연결 중 수동 지출 삭제와 다른 원본으로 직접 교체를 금지합니다. 지연 트리거는 같은 관리대상 잠금 아래 통장·날짜·금액·출금 방향·비이체·활성 원본·연결 감사의 일치를 커밋 시 검사합니다. 원본 삭제 후에도 감사 행은 수정·삭제하지 않습니다.
 
 은행 원본 순서의 영속 저장·같은 시각 거래의 대사는 후속 검토입니다. 파일 순번을 은행의 고유 식별자로 사용하거나 부족한 시각을 생성하지 않습니다.
 
@@ -1859,6 +1871,16 @@ erDiagram
     RESIDENTS ||--o{ UNIT_RESIDENTS : has
     UNITS ||--o{ UNIT_RESIDENTS : has
 
+    PROPERTIES ||--o{ RESIDENT_VEHICLES : contains
+    UNITS ||--o{ RESIDENT_VEHICLES : assigned
+    UNIT_RESIDENTS o|--o{ RESIDENT_VEHICLES : linked
+    RESIDENT_VEHICLES ||--o{ RESIDENT_VEHICLE_COMMANDS : records
+    USERS ||--o{ RESIDENT_VEHICLE_COMMANDS : performs
+    PROPERTIES ||--o{ VISITOR_VEHICLES : contains
+    UNITS ||--o{ VISITOR_VEHICLES : assigned
+    VISITOR_VEHICLES ||--o{ VISITOR_VEHICLE_COMMANDS : records
+    USERS ||--o{ VISITOR_VEHICLE_COMMANDS : performs
+
     PROPERTIES ||--o{ PROPERTY_MEMBERS : grants
 
     PROPERTIES ||--o{ REPRESENTATIVE_ASSIGNMENTS : has
@@ -1944,7 +1966,7 @@ erDiagram
 7. 동별 계좌와 Property 공용계좌 동시 사용 정책
 8. 마감 후 오류 수정 방식: 재오픈 vs 역분개
 9. 주민 공개 지출 범위와 증빙 공개 수준
-10. 모아홈 내부 발송에 필요한 Notification / Template / Delivery의 역할과 외부 서비스 참조값, 상담·명부 주민 및 차량 자료 연결 구조. 엔티티명과 컬럼은 아직 미확정
+10. 모아홈 내부 발송에 필요한 Notification / Template / Delivery의 역할과 외부 서비스 참조값, 상담·명부 주민 및 차량 요청·방문 자료 연결 구조. 주민 차량 원본 외의 엔티티명과 컬럼은 아직 미확정
 
 ---
 
@@ -2014,3 +2036,34 @@ system_admin_events는 request_id UUID PK, actor_id / target_id → users FK, ac
 | accounting_transfer_matches | review_id PK/FK expense_accounting_reviews, property_id FK properties, expense_id·payment_id 관리대상 복합 FK. UPDATE/DELETE 불가 |
 
 매칭 insert는 최신 103 지출 분류, 유효 OTHER 확정 입금, 동일 날짜·전액·다른 통장, 동별 동일 배분, 외부 회수 미사용, 다른 활성 매칭의 입금 중복 사용 금지를 검사합니다. 비용 재매칭은 새 revision을 추가하고 과거 매칭은 남깁니다. 실제 현금의 취소·삭제와 분류 정정은 구분하며 확정 은행 이체의 삭제는 사용자의 선행 취소와 양쪽 원본 선택을 요구합니다.
+
+
+### 주민 차량 저장
+
+`V20261129022806__create_resident_vehicles.sql`로 다음 두 테이블을 추가합니다. 이 Migration은 주민 차량만 추가하며 방문 차량은 다음 저장 절을 따릅니다. 신청 승인 테이블은 없습니다. 업무 기준은 [도메인 규칙](domainRules.md#주민-차량-관리), API는 [차량 계약](../api/vehicleManagementApi.md), 암호화·잠금은 [Server 설계](../../server/docs/vehicleManagement.md)를 참조합니다.
+
+| 테이블 | 컬럼·제약 |
+| --- | --- |
+| resident_vehicles | id UUID PK(등록 requestId), property_id UUID FK properties, unit_id UUID NOT NULL, unit_resident_id UUID nullable. (property_id,unit_id) 복합 FK units, (property_id,unit_resident_id,unit_id) 복합 FK unit_residents |
+| 번호·선택 정보 | plate_encrypted TEXT NOT NULL, plate_hmac VARCHAR(64) NOT NULL(소문자 hex), model VARCHAR(50), color VARCHAR(30), memo_encrypted TEXT. 번호·메모 원문 미저장 |
+| 상태·버전 | status VARCHAR(20) ACTIVE/RELEASED, revision BIGINT >=1. ACTIVE는 released_at NULL, RELEASED는 NOT NULL. (property_id,plate_hmac) 부분 UNIQUE WHERE status=ACTIVE |
+| 원본 처리 정보 | created_at·updated_at TIMESTAMPTZ NOT NULL, released_at TIMESTAMPTZ nullable, created_by·updated_by UUID NOT NULL FK users. 갱신·해제 시각은 생성 시각 이상 |
+| resident_vehicle_commands | id UUID PK(requestId), property_id UUID FK properties, vehicle_id UUID, actor_id UUID FK users, action VARCHAR(10) REGISTER/UPDATE/RELEASE, fingerprint VARCHAR(64) 소문자 hex, applied_revision BIGINT >=1, created_at TIMESTAMPTZ. (property_id,vehicle_id) 복합 FK resident_vehicles, (vehicle_id,applied_revision) UNIQUE |
+
+관계 참조를 위해 기존 unit_residents에 (property_id,id,unit_id) UNIQUE를 추가합니다. 기존 값·관계 ID는 변경하지 않습니다. 원본 목록은 (property_id,status,created_at DESC,id DESC), 세대 조회는 (property_id,unit_id,status) 인덱스를 사용합니다. 별도 연락처·주민 이름 스냅샷은 없습니다. 작업 기록에도 개인정보 원문은 남기지 않습니다. 과거 원문 비교·파기 보존 기간은 후속 정책이며 자동 삭제를 구현하지 않았습니다.
+
+
+### 방문 차량 저장
+
+`V20261129033123__create_visitor_vehicles.sql`로 방문 원본과 기간 처리 기록을 추가합니다. 업무 기준은 [방문 차량 규칙](domainRules.md#방문-차량-관리), 공개 계약은 [차량 API](../api/vehicleManagementApi.md#방문-차량-날짜와-허용-일수), 내부 잠금·확장 의존성은 [Server 설계](../../server/docs/vehicleManagement.md#방문-차량)를 따릅니다.
+
+| 테이블·구분 | 컬럼·제약 |
+| --- | --- |
+| visitor_vehicles 식별·소속 | id UUID PK(등록 requestId), property_id UUID FK properties, unit_id UUID NOT NULL. (property_id,unit_id) 복합 FK units, (property_id,id) UNIQUE |
+| 차량 정보 | plate_encrypted TEXT NOT NULL, plate_hmac VARCHAR(64) NOT NULL 소문자 hex, model VARCHAR(50), color VARCHAR(30), memo_encrypted TEXT. 주민·손님 연락처·이름 없음 |
+| 기간·처리 | start_date DATE NOT NULL(0001~9998년), allowed_days INTEGER 1~365, revision BIGINT >=1, created_at·updated_at TIMESTAMPTZ NOT NULL, released_at TIMESTAMPTZ nullable, created_by·updated_by UUID FK users. 갱신·해제 시각은 생성 시각 이상 |
+| 기간 겹침 제약 | public의 btree_gist 확장 사용. (property_id =, plate_hmac =, daterange(start_date,start_date+allowed_days,'[)') &&) EXCLUDE WHERE released_at IS NULL. 인접 기간 허용, 주민 차량과 별도 |
+| visitor_vehicle_commands | id UUID PK(requestId), property_id UUID FK properties, vehicle_id UUID, actor_id UUID FK users, action VARCHAR(10) REGISTER/UPDATE/EXTEND/RELEASE, fingerprint VARCHAR(64) 소문자 hex, applied_revision BIGINT >=1, created_at TIMESTAMPTZ. (property_id,vehicle_id) 복합 FK, (vehicle_id,applied_revision) UNIQUE |
+| 기간 변경 이력 | previous_start_date DATE·previous_allowed_days INTEGER nullable 쌍, applied_start_date DATE·applied_allowed_days INTEGER NOT NULL. REGISTER만 이전 기간 NULL·버전 1이며 나머지는 이전 기간 필수. 일수는 1~365 |
+
+만료·예정·허용 상태와 endDate·expiresAt는 날짜에서 계산하며 중복 컬럼·만료 배치·자동 revision 변경은 추가하지 않습니다. 목록은 (property_id,created_at DESC,id DESC), 세대별 조회는 (property_id,unit_id,start_date) 인덱스를 사용합니다. 원문을 감사 이력에 저장하지 않습니다. 기존 주민·세대·주민 차량 원본과 제약은 변경하지 않습니다.

@@ -6,7 +6,7 @@ import {
   strFromU8,
   unzipSync
 } from 'fflate';
-import type { ResidentList } from '../src/screens/household/resident-list/api/residentApiTypes';
+import type { ResidentList } from '../src/features/resident-management';
 import type { ResidentExportRow } from '../src/screens/household/resident-list/api/residentExportApiTypes';
 import { getResidentUnitLabel } from '../src/screens/household/resident-list/lib/residentLabel';
 import { createResidentWorkbook } from '../src/screens/household/resident-list/model/residentExport';

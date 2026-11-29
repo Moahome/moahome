@@ -1,6 +1,25 @@
 import { INCOME_REVIEW_TITLES } from '../../constant/managementNavigation';
 /** 직접 접근에서도 같은 관리대상 안의 목록·상세로 돌아가는 모바일 헤더를 구성합니다. */
 export function getManagementMobileBack(pathname: string, basePath: string, month: string | null, account: string | null, period: URLSearchParams, datePeriod: URLSearchParams, context: URLSearchParams) {
+  if (pathname.startsWith(`${basePath}/vehicles/`) && pathname !== `${basePath}/vehicles/visitors`) {
+    const visitor = pathname.startsWith(`${basePath}/vehicles/visitors/`);
+    const list = `${basePath}/vehicles${visitor ? '/visitors' : ''}`;
+    const query = new URLSearchParams();
+    for (const key of ['status', 'building', 'page', 'size']) {
+      const value = context.get(key);
+      if (value) {
+        query.set(key, value);
+      }
+    }
+    const suffix = query.size ? `?${query}` : '';
+    const title = visitor ? '방문 차량' : '주민 차량';
+
+    return {
+      href: `${pathname.endsWith('/edit') ? pathname.slice(0, -5) : list}${suffix}`,
+      label: '뒤로가기',
+      title: pathname.endsWith('/new') ? `${visitor ? '방문' : '차량'} 등록` : `${title} ${pathname.endsWith('/edit') ? '수정' : '상세'}`
+    };
+  }
   const periodSuffix = period.size ? `?${period}` : '';
   if (pathname.startsWith(`${basePath}/notices/`)) {
     return {

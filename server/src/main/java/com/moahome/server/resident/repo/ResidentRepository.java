@@ -1,5 +1,6 @@
 package com.moahome.server.resident.repo;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,23 @@ import org.springframework.data.jpa.repository.Query;
 import com.moahome.server.resident.domain.Resident;
 
 public interface ResidentRepository extends JpaRepository<Resident, UUID> {
+	/** 선택 연결의 이름·활성 여부만 확인하고 연락처 보호값과 계정 정보는 읽지 않습니다. */
+	@Query("""
+		select r.id as id, r.name as name, r.status as status, r.deletedAt as deletedAt
+		from Resident r where r.propertyId = :propertyId and r.id in :ids
+		""")
+	List<IdentityState> findIdentityStates(UUID propertyId, Collection<UUID> ids);
+
+	interface IdentityState {
+		UUID getId();
+
+		String getName();
+
+		String getStatus();
+
+		OffsetDateTime getDeletedAt();
+	}
+
 	List<Resident> findByPropertyIdAndDeletedAtIsNotNullOrderByNameAscIdAsc(UUID propertyId);
 	List<Resident> findByPropertyIdAndUserIdAndDeletedAtIsNull(UUID propertyId, UUID userId);
 

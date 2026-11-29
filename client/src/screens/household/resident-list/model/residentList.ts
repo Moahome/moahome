@@ -1,6 +1,6 @@
 import { getSortedUnits } from '@/entities/property';
 import { ApiError } from '@/shared/api';
-import type { ResidentList } from '../api/residentApiTypes';
+import type { ResidentList } from '@/features/resident-management';
 import { getResidentUnitLabel } from '../lib/residentLabel';
 import type { ResidentFilters } from './residentListTypes';
 

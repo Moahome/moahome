@@ -20,7 +20,7 @@ import {
   useRef,
   useState
 } from 'react';
-import type { ResidentList } from '../../../api/residentApiTypes';
+import type { ResidentList } from '@/features/resident-management';
 import styles from './chiefAccountLink.module.css';
 
 /** 현재 로그인한 관리소장 본인을 명부와 연결하고 저장 성공 뒤 최신 명부로 역할·가입 상태를 갱신합니다. */

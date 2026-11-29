@@ -1,10 +1,24 @@
-import { ComingSoonPage } from '@/screens/coming-soon';
+import type { Metadata } from 'next';
+import { ResidentVehicleListPage } from '@/screens/vehicle/resident-vehicle-list';
 
-export default function Page() {
+export const metadata: Metadata = {
+  title: '주민 차량',
+  robots: {
+    index: false,
+    follow: false
+  }
+};
+
+export default async function Page({
+  params
+}: PageProps<'/manage/[propertyId]/vehicles'>) {
+  const {
+    propertyId
+  } = await params;
+
   return (
-    <ComingSoonPage
-      menu={'차량 관리'}
-      title={'차량 내역'}
+    <ResidentVehicleListPage
+      propertyId={propertyId}
     />
   );
 }

@@ -111,6 +111,14 @@ import com.moahome.server.property.service.RegistrationResidentPreviewService;
 import com.moahome.server.resident.service.ResidentListService;
 import com.moahome.server.resident.service.ResidentManagementService;
 import com.moahome.server.resident.service.ResidentRegistrationService;
+import com.moahome.server.vehicle.service.ResidentVehicleService;
+import com.moahome.server.vehicle.service.VisitorVehicleService;
+import com.moahome.server.vehicle.service.VehicleWriteAccess;
+import com.moahome.server.vehicle.domain.ResidentVehicle;
+import com.moahome.server.vehicle.dto.VehicleListResponse;
+import com.moahome.server.vehicle.dto.VehicleMutationResponse;
+import com.moahome.server.vehicle.dto.VisitorVehicleListResponse;
+import com.moahome.server.vehicle.dto.VisitorVehicleMutationResponse;
 import com.moahome.server.user.domain.SystemRole;
 import com.moahome.server.user.domain.UserStatus;
 import com.moahome.server.user.dto.CurrentUserResponse;
@@ -301,6 +309,15 @@ class SecurityIntegrationTest {
 
 	@MockitoBean
 	private ResidentRegistrationService residentRegistration;
+
+	@MockitoBean
+	private ResidentVehicleService residentVehicles;
+
+	@MockitoBean
+	private VisitorVehicleService visitorVehicles;
+
+	@MockitoBean
+	private VehicleWriteAccess vehicleWriteAccess;
 
 	@MockitoBean
 	private ResidentImportService residentImport;
@@ -684,6 +701,59 @@ class SecurityIntegrationTest {
 		}
 		verify(management).getManagedProperties(userId);
 		verify(management).getManagementContext(userId, propertyId);
+	}
+
+	@Test
+	void residentVehicleEndpointsRequireBearerAndUseAuthenticatedActor() throws Exception {
+		UUID actor = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		UUID property = UUID.randomUUID();
+		UUID requestId = UUID.randomUUID();
+		var pair = auth.startSession(actor.toString(), ClientType.WEB);
+		String path = "/api/properties/" + property + "/resident-vehicles";
+		when(residentVehicles.list(actor, property, null, ResidentVehicle.Status.ACTIVE, 0, 20))
+		    .thenReturn(new VehicleListResponse(List.of(), 0, 20, 0, 0));
+		when(residentVehicles.register(Mockito.eq(actor), Mockito.eq(property), Mockito.any()))
+		    .thenReturn(new VehicleMutationResponse(requestId, 1, false, null));
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).cookie(refreshCookie(pair))).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", "Bearer " + pair.accessToken())
+		    .param("userId", UUID.randomUUID().toString())).andExpect(status().isOk())
+		    .andExpect(header().string("Cache-Control", "no-store"));
+		String body = """
+			{"requestId":"%s","plateNumber":"123가4567","unitId":"%s"}
+			""".formatted(requestId, UUID.randomUUID());
+		mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+		    .andExpect(status().isUnauthorized());
+		mvc.perform(post(path).header("Authorization", "Bearer " + pair.accessToken())
+		    .contentType(MediaType.APPLICATION_JSON).content(body))
+		    .andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store"));
+		verify(residentVehicles).list(actor, property, null, ResidentVehicle.Status.ACTIVE, 0, 20);
+		verify(residentVehicles).register(Mockito.eq(actor), Mockito.eq(property), Mockito.any());
+	}
+
+	@Test
+	void visitorVehicleEndpointsRequireBearerAndUseAuthenticatedActor() throws Exception {
+		UUID actor = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		UUID property = UUID.randomUUID();
+		UUID requestId = UUID.randomUUID();
+		var pair = auth.startSession(actor.toString(), ClientType.WEB);
+		String path = "/api/properties/" + property + "/visitor-vehicles";
+		when(visitorVehicles.list(actor, property, null, null, 0, 20))
+		    .thenReturn(new VisitorVehicleListResponse(List.of(), 0, 20, 0, 0, OffsetDateTime.now(clock)));
+		when(visitorVehicles.register(Mockito.eq(actor), Mockito.eq(property), Mockito.any()))
+		    .thenReturn(new VisitorVehicleMutationResponse(requestId, 1, false, null));
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).cookie(refreshCookie(pair))).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", "Bearer " + pair.accessToken()))
+		    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+		String body = """
+			{"requestId":"%s","plateNumber":"123가4567","unitId":"%s","allowedDays":3}
+			""".formatted(requestId, UUID.randomUUID());
+		mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+		mvc.perform(post(path).header("Authorization", "Bearer " + pair.accessToken())
+		    .contentType(MediaType.APPLICATION_JSON).content(body))
+		    .andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store"));
+		verify(visitorVehicles).register(Mockito.eq(actor), Mockito.eq(property), Mockito.any());
 	}
 
 	@Test

@@ -1,0 +1,25 @@
+.badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub-text);
+  background: color-mix(in srgb, var(--sub-text) 9%, var(--card));
+
+  &[data-state='ACTIVE'] {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 9%, var(--card));
+  }
+
+  &[data-state='REVIEW'] {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 10%, var(--card));
+  }
+}

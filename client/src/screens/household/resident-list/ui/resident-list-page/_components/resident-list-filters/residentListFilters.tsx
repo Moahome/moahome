@@ -13,7 +13,7 @@ import {
   Input
 } from '@/shared/ui/form-controls';
 import { ServiceIcon } from '@/shared/ui/service-icon';
-import type { ResidentList } from '../../../../api/residentApiTypes';
+import type { ResidentList } from '@/features/resident-management';
 import { EMPTY_RESIDENT_FILTERS } from '../../../../model/residentList';
 import type { ResidentFilters } from '../../../../model/residentListTypes';
 import styles from './residentListFilters.module.css';

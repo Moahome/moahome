@@ -12,7 +12,7 @@ import {
 import type {
   ResidentList,
   ResidentRow
-} from '../../../../api/residentApiTypes';
+} from '@/features/resident-management';
 import { getResidentUnitLabel } from '../../../../lib/residentLabel';
 import styles from './residentListTable.module.css';
 
