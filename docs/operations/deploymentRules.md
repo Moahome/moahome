@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | [Server CI](../../.github/workflows/serverCi.yml) | PR·main 검증, main push 성공 시 GHCR 게시 후 운영 Runner에서 digest 기준 API 자동 배포·내부/외부 준비 상태·인증 보호 확인 | 운영 DB 이력 사전 대조·RDS 스냅샷 생성·실제 로그인과 업무 검증 |
 | [이미지 자동 보관](../../server/docs/deploymentGuide.md#성공-이미지-3개-자동-보관) | Server CI 배포·외부 검증 성공 후 현재·이전 정상 API 이미지 총 3개를 운영 호스트·GHCR에 보관하고 오래된 버전 정리 | 도입 이전 성공 이력 추정, 수동 배포 후 자동 정리, DB 롤백. 운영 패키지 권한·실행 결과는 별도 확인 |
-| [Client CI](../../.github/workflows/clientCi.yml) | 검사·테스트, main push와 `VERCEL_DEPLOY_ENABLED=true` 등 조건 충족 시 Vercel 운영 배포 | 운영 백엔드 배포 완료 대기. 수동 워크플로 실행의 운영 배포도 현재 조건에 포함되지 않음 |
+| [Client CI](../../.github/workflows/clientCi.yml) | [변경 유형별 Client 검증](../../client/AGENTS.md#9-test--build), 문서 전용을 제외한 main push와 `VERCEL_DEPLOY_ENABLED=true` 등 조건 충족 시 Vercel 운영 배포 | 운영 백엔드 배포 완료 대기. 수동 워크플로 실행의 운영 배포도 현재 조건에 포함되지 않음 |
 | [deploy.sh·deployApi.py](../../server/deploy/deployApi.py) | 동일 호스트 잠금, 이미지 pull, API·Nginx·내부/외부 검증, 정상 설정 기록, 동일 Migration·환경의 직전 정상 이미지로 조건부 자동 복귀 | 배포 전 RDS 스냅샷 생성, 운영 DB 이력 자동 대조, Migration 변경 시 자동 복귀, DB 데이터 롤백 |
 
 **기본 절차는 `dev → main` 경로를 유지하면서 백엔드와 프론트 변경을 나눠 병합·배포하는 것입니다.**

@@ -824,15 +824,20 @@ for (const { width, representative } of [{
   });
 }
 
-for (const width of [320, 767]) {
-  test(`가입 요청 참여 링크 버튼 ${width}px: 전체 너비와 큰 터치 영역`, async ({ page }) => {
-    const state = await mockWorkspace(page);
-    state.emptyRequests = true;
+test('가입 요청 참여 링크 버튼은 모바일 최소·경계 폭에서 전체 너비와 터치 영역을 유지한다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  const state = await mockWorkspace(page);
+  state.emptyRequests = true;
+  await page.setViewportSize({
+    width: 320,
+    height: 900
+  });
+  await page.goto(`${BASE}/join-requests`);
+  for (const width of [320, 767]) {
     await page.setViewportSize({
       width,
       height: 900
     });
-    await page.goto(`${BASE}/join-requests`);
     const button = page.getByRole('button', {
       name: '전체 초대코드 발급',
       exact: true
@@ -845,8 +850,8 @@ for (const width of [320, 767]) {
       exact: true
     }).locator('..').locator('..').boundingBox();
     expect(Math.abs(buttonBounds!.width - headerBounds!.width)).toBeLessThanOrEqual(1);
-  });
-}
+  }
+});
 
 test('기존 관리소장 연결은 실패 시 선택을 보존하고 저장 중 닫기·중복 요청을 막은 뒤 버튼을 숨김', async ({ page }) => {
   const state = await mockWorkspace(page);

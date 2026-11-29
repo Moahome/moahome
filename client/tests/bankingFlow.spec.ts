@@ -4856,7 +4856,7 @@ for (const width of [1440, 320]) {
 }
 
 for (const width of [1440, 320]) {
-  test(`은행 코드별 업로드 ${width}px는 두 Excel 형식·CSV와 전체 입출금 합계·차액을 표시하고 미지원 은행은 공통 양식을 사용`, async ({ page }) => {
+  test(`은행 코드별 업로드 ${width}px는 파일 선택·전체 입출금 합계·차액과 미지원 은행 양식을 처리`, async ({ page }) => {
     await page.setViewportSize({
       width,
       height: 900
@@ -5000,7 +5000,9 @@ for (const width of [1440, 320]) {
       name: '엑셀 양식 다운로드',
       exact: true
     })).toHaveCount(0);
-    for (const [index, extension] of ['xls', 'xlsx', 'csv'].entries()) {
+    // 파일 형식·금액 조합은 PC에서 모두 검증하고 모바일은 대표 파일의 선택·하단 버튼·배치를 확인합니다.
+    const extensions = width < 768 ? ['xls'] : ['xls', 'xlsx', 'csv'];
+    for (const [index, extension] of extensions.entries()) {
       if (index > 0) await page.getByRole('button', {
         name: '다른 파일 선택',
         exact: true
@@ -5160,7 +5162,7 @@ for (const width of [1440, 320]) {
       name: '파일 선택',
       exact: true
     })).toBeEnabled();
-    expect(previews).toBe(3);
+    expect(previews).toBe(extensions.length);
   });
 }
 

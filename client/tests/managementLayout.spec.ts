@@ -1672,36 +1672,41 @@ test('주민 목록은 사람별 행·대표·마스킹·전체 집계를 표시
   })).toBeDisabled();
 });
 
-for (const width of [1440, 320]) {
-  test(`주민 목록 ${width}px는 카드·필터·스크롤 표를 화면 안에 표시하고 동 없음·빈 연락처를 처리`, async ({ page }) => {
+test('동 없는 주민 목록은 빈 연락처를 처리하고 PC·모바일에서 넘치지 않는다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  await page.setViewportSize({
+    width: 1440,
+    height: 900
+  });
+  const data = residentDirectory(false);
+  await page.route(RESIDENTS_URL, (route) => fulfillJson(route, {
+    ...data,
+    residents: data.residents.map((row, index) => ({
+      ...row,
+      phoneLast4: index === 0 ? null : row.phoneLast4
+    }))
+  }));
+  await page.goto(RESIDENTS);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('table', {
+    name: '주민 목록',
+    exact: true
+  })).toBeVisible();
+  await expect(main.getByRole('combobox', {
+    name: '동 필터',
+    exact: true
+  })).toHaveCount(0);
+  await expect(main.getByRole('row').filter({
+    hasText: '김민수'
+  })).toContainText('301호');
+  for (const width of [1440, 320]) {
     await page.setViewportSize({
       width,
       height: 900
     });
-    const data = residentDirectory(false);
-    await page.route(RESIDENTS_URL, (route) => fulfillJson(route, {
-      ...data,
-      residents: data.residents.map((row, index) => ({
-        ...row,
-        phoneLast4: index === 0 ? null : row.phoneLast4
-      }))
-    }));
-    await page.goto(RESIDENTS);
-    const main = page.getByRole('main');
-    await expect(main.getByRole('table', {
-      name: '주민 목록',
-      exact: true
-    })).toBeVisible();
-    await expect(main.getByRole('combobox', {
-      name: '동 필터',
-      exact: true
-    })).toHaveCount(0);
-    await expect(main.getByRole('row').filter({
-      hasText: '김민수'
-    })).toContainText('301호');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  });
-}
+  }
+});
 
 test('주민 목록 로딩·조회 실패·권한 거부·빈 명부를 구분하고 재시도로 복구', async ({ page }) => {
   let release!: () => void;
