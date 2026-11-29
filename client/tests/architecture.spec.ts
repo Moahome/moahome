@@ -22,7 +22,7 @@ async function architectureMessages(filePath: string, code: string) {
 
 test('그룹 안의 화면은 자기 공개 API로 연결하고 내부 참조는 같은 화면에 한정', async () => {
   expect(await architectureMessages('src/app/example.ts', "export { PaymentMatchingPage } from '@/screens/payment/matching';")).toEqual([]);
-  for (const target of ['@/screens/household/unit-list', '@/screens/household/unit-list/index']) {
+  for (const target of ['@/screens/household/unit-list', '@/screens/household/unit-list/index', '@/screens/vehicle/resident-vehicle-list', '@/screens/vehicle/resident-vehicle-editor']) {
     expect(await architectureMessages('src/app/example.ts', `export { UnitListPage } from '${target}';`)).toEqual([]);
   }
   expect(await architectureMessages('src/screens/household/unit-list/ui/unitListPage.tsx',

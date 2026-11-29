@@ -1,8 +1,8 @@
 import { useSession } from '@/entities/session';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { getResidents } from '../../../api/residentApi';
-import type { ResidentList } from '../../../api/residentApiTypes';
+import { getResidents } from '@/features/resident-management';
+import type { ResidentList } from '@/features/resident-management';
 import {
   EMPTY_RESIDENT_FILTERS,
   getResidentListView

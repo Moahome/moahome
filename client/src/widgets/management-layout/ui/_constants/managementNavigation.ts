@@ -130,15 +130,15 @@ export const MANAGEMENT_NAVIGATION: ManagementMenuItem[] = [
     children: [
       {
         id: 'vehicle-list',
-        label: '차량 내역',
+        label: '주민 차량',
         path: 'vehicles',
-        available: false
+        available: true
       },
       {
-        id: 'vehicle-approvals',
-        label: '차량 승인',
-        path: 'vehicles/approvals',
-        available: false
+        id: 'visitor-vehicles',
+        label: '방문 차량',
+        path: 'vehicles/visitors',
+        available: true
       }
     ]
   },

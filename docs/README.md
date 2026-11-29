@@ -24,6 +24,7 @@
 - [관리비 부과](api/billingApi.md) · [수납](api/paymentApi.md) · [손익계산서](api/incomeStatementApi.md) · [계정별 원장](api/accountLedgerApi.md) · [계정과목 설정](api/accountingAccountsApi.md) · [미지급 비용·지급 연결](api/payableApi.md)
 - [통장 관리](api/bankingManagement.md) · [월별 정산](api/monthlySettlementApi.md) · [대시보드](api/dashboardApi.md)
 - [공지사항·이미지·첨부파일](api/noticeApi.md)
+- [주민·방문 차량](api/vehicleManagementApi.md) · [Client 차량 화면](../client/docs/vehicleManagement.md) · [Server 차량 저장·트랜잭션](../server/docs/vehicleManagement.md)
 - [시스템 관리 API](api/systemAdministration.md)
 
 ## 개발·보안
@@ -42,6 +43,7 @@
 
 - [관리대상 생성 권한과 시스템 관리 개발 계획](plans/systemAdministration.md)
 - [관리비 부과 변경 기획](plans/billingSettings.md)
+- [주민 차량과 방문 차량 관리 기획](plans/vehicleManagement.md)
 - [건물별 공지·주민 안내 기획](plans/residentCommunication.md) · [공지사항 구현 상태](plans/residentCommunication.md#공지사항-우선-기획) · [주민 비로그인 열람·전용 링크](plans/residentCommunication.md#주민-비로그인-열람과-전용-링크)
 - [초기 설정 주민 명부·전화번호 동의 구현 범위](plans/residentRegistrationSetup.md)
 - [회계·정산과 손익계산서 확정 범위·개발 계획](plans/accountingSettlement.md)

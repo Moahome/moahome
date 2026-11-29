@@ -3522,7 +3522,7 @@ class PaymentPersistenceTest {
 			var before = jdbc.queryForList("select * from " + schema + ".expenses order by id");
 			var parts = jdbc.queryForList("select * from " + schema + ".expense_allocations order by id");
 			Flyway upgraded = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
-			    .schemas(schema).defaultSchema(schema).load();
+			    .schemas(schema).defaultSchema(schema).target("20261127045535").load();
 			assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
 			upgraded.validate();
 			assertThat(jdbc.queryForList("select * from " + schema + ".expenses order by id")).isEqualTo(before);

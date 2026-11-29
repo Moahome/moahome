@@ -85,6 +85,17 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
       };
       if (path.endsWith('/access-context')) return json(route, property);
       if (path.endsWith('/dashboard')) return json(route, emptyDashboardFixture(PROPERTY));
+      if (path.endsWith('/visitor-vehicles')) {
+        const url = new URL(route.request().url());
+        return json(route, {
+          items: [],
+          page: Number(url.searchParams.get('page')),
+          size: Number(url.searchParams.get('size')),
+          totalElements: 0,
+          totalPages: 0,
+          generatedAt: new Date().toISOString()
+        });
+      }
       if (path.endsWith('/notices')) return json(route, {
         propertyId: PROPERTY,
         items: [],
@@ -298,7 +309,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
       }
     });
 
-    test(`대시보드 ${width}px에서 공지 목록·준비 중 차량 메뉴로 이동하고 모바일 메뉴를 닫음`, async ({ page }) => {
+    test(`대시보드 ${width}px에서 공지·방문 차량 목록로 이동하고 모바일 메뉴를 닫음`, async ({ page }) => {
       await page.setViewportSize({
         width,
         height: 900
@@ -308,7 +319,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
         name: '대시보드',
         exact: true
       })).toBeVisible();
-      for (const [label, path] of [['공지사항', 'notices'], ['차량 내역', 'vehicles'], ['차량 승인', 'vehicles/approvals']]) {
+      for (const [label, path] of [['공지사항', 'notices'], ['방문 차량', 'vehicles/visitors']]) {
         if (width < 768) await page.getByRole('button', {
           name: '상태 관리자님 메뉴 열기'
         }).click();
@@ -316,7 +327,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
           name: '관리 메뉴',
           exact: true
         });
-        if (label.startsWith('차량') && !(await navigation.getByRole('link', {
+        if (path.startsWith('vehicles') && !(await navigation.getByRole('link', {
           name: new RegExp(label)
         }).isVisible())) {
           await navigation.getByRole('button', {
@@ -334,9 +345,9 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
           exact: true
         })).toBeVisible();
         const state = page.getByRole('status', {
-          name: path === 'notices' ? '아직 등록된 공지사항이 없어요.' : '새로운 기능을 준비하고 있어요!'
+          name: path === 'notices' ? '아직 등록된 공지사항이 없어요.' : '등록된 차량이 없어요.'
         });
-        await expect(state.locator('img')).toHaveAttribute('src', path === 'notices' ? /emptyNotice/ : /comingSoon/);
+        await expect(state.locator('img')).toHaveAttribute('src', path === 'notices' ? /emptyNotice/ : /emptyData/);
         if (width < 768) await expect(navigation).toBeHidden();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       }

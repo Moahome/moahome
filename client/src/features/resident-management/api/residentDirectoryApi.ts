@@ -5,7 +5,7 @@ import {
 } from '@/entities/resident';
 import { authenticatedAPI } from '@/entities/session';
 import { ApiError } from '@/shared/api';
-import type { ResidentList } from './residentApiTypes';
+import type { ResidentList } from './residentDirectoryApiTypes';
 
 /** 전체 연락처 대신 끝 네 자리와 같은 관리대상의 현재 소속만 받아 명부의 자료형을 검증합니다. */
 export async function getResidents(propertyId: string, signal?: AbortSignal): Promise<ResidentList> {

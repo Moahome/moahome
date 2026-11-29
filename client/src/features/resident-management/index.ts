@@ -10,3 +10,10 @@ export {
 export {
   useResidentUnitOptions
 } from './model/useResidentUnitOptions';
+
+export {
+  getResidents
+} from './api/residentDirectoryApi';
+export type {
+  ResidentList, ResidentRow
+} from './api/residentDirectoryApiTypes';

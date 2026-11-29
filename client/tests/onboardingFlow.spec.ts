@@ -1500,12 +1500,15 @@ test('가입 요청은 미연결 주민 전원을 공용 표에서 검색·페�
     name: '차량 관리',
     exact: true
   }).click();
-  await expect(navigation.getByText('차량 내역', {
+  await expect(navigation.getByText('주민 차량', {
     exact: true
   }).locator('..')).toHaveAttribute('href', `${BASE}/vehicles`);
-  await expect(navigation.getByText('차량 승인', {
+  await expect(navigation.getByText('방문 차량', {
     exact: true
-  }).locator('..')).toHaveAttribute('href', `${BASE}/vehicles/approvals`);
+  }).locator('..')).toHaveAttribute('href', `${BASE}/vehicles/visitors`);
+  await expect(navigation.getByRole('link', {
+    name: /차량 승인/
+  })).toHaveCount(0);
   await navigation.getByRole('link', {
     name: '승인 관리'
   }).click();

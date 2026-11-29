@@ -1,0 +1,31 @@
+.panel {
+  line-height: 1.7;
+
+  > p {
+    margin: 0 0 16px;
+  }
+}
+
+.description {
+  color: var(--sub-text);
+  font-size: 14px;
+}
+
+.preview {
+  margin-top: 16px;
+  color: var(--primary);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+@media (max-width: 767px) {
+  .actions > button {
+    flex: 1;
+  }
+}

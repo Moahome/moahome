@@ -50,7 +50,7 @@
 
 2026-11-20 주민 메시지 발송 설정은 폐기했습니다. 과거 적용된 Migration 이력은 유지하며 `V20261120113624__remove_resident_notification_setting.sql`이 전용 설정 컬럼과 제약을 제거합니다. 현재 주민·연락처·관계 자료는 유지합니다.
 
-관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 상담 연결·차량 자료의 저장 구조는 후속 설계이며 채널톡 식별정보로 `property_members` 권한을 대신하지 않습니다.
+관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 상담 연결·주민 차량 요청 구조는 후속 설계이며 채널톡 식별정보로 `property_members` 권한을 대신하지 않습니다. 주민 차량은 아래 [주민 차량 저장](#주민-차량-저장)과 [차량 API](../api/vehicleManagementApi.md)를 따릅니다. 방문 차량의 저장은 아래 [방문 차량 저장](#방문-차량-저장)을 따르며 후속 승인 정책은 [차량 관리 기획](../plans/vehicleManagement.md)을 참조합니다.
 
 주민 링크의 `notice_access_links`는 다음 필드를 저장합니다. Migration: `V20261114041732__add_resident_notice_access.sql`.
 
@@ -1871,6 +1871,16 @@ erDiagram
     RESIDENTS ||--o{ UNIT_RESIDENTS : has
     UNITS ||--o{ UNIT_RESIDENTS : has
 
+    PROPERTIES ||--o{ RESIDENT_VEHICLES : contains
+    UNITS ||--o{ RESIDENT_VEHICLES : assigned
+    UNIT_RESIDENTS o|--o{ RESIDENT_VEHICLES : linked
+    RESIDENT_VEHICLES ||--o{ RESIDENT_VEHICLE_COMMANDS : records
+    USERS ||--o{ RESIDENT_VEHICLE_COMMANDS : performs
+    PROPERTIES ||--o{ VISITOR_VEHICLES : contains
+    UNITS ||--o{ VISITOR_VEHICLES : assigned
+    VISITOR_VEHICLES ||--o{ VISITOR_VEHICLE_COMMANDS : records
+    USERS ||--o{ VISITOR_VEHICLE_COMMANDS : performs
+
     PROPERTIES ||--o{ PROPERTY_MEMBERS : grants
 
     PROPERTIES ||--o{ REPRESENTATIVE_ASSIGNMENTS : has
@@ -1956,7 +1966,7 @@ erDiagram
 7. 동별 계좌와 Property 공용계좌 동시 사용 정책
 8. 마감 후 오류 수정 방식: 재오픈 vs 역분개
 9. 주민 공개 지출 범위와 증빙 공개 수준
-10. 모아홈 내부 발송에 필요한 Notification / Template / Delivery의 역할과 외부 서비스 참조값, 상담·명부 주민 및 차량 자료 연결 구조. 엔티티명과 컬럼은 아직 미확정
+10. 모아홈 내부 발송에 필요한 Notification / Template / Delivery의 역할과 외부 서비스 참조값, 상담·명부 주민 및 차량 요청·방문 자료 연결 구조. 주민 차량 원본 외의 엔티티명과 컬럼은 아직 미확정
 
 ---
 
@@ -2026,3 +2036,34 @@ system_admin_events는 request_id UUID PK, actor_id / target_id → users FK, ac
 | accounting_transfer_matches | review_id PK/FK expense_accounting_reviews, property_id FK properties, expense_id·payment_id 관리대상 복합 FK. UPDATE/DELETE 불가 |
 
 매칭 insert는 최신 103 지출 분류, 유효 OTHER 확정 입금, 동일 날짜·전액·다른 통장, 동별 동일 배분, 외부 회수 미사용, 다른 활성 매칭의 입금 중복 사용 금지를 검사합니다. 비용 재매칭은 새 revision을 추가하고 과거 매칭은 남깁니다. 실제 현금의 취소·삭제와 분류 정정은 구분하며 확정 은행 이체의 삭제는 사용자의 선행 취소와 양쪽 원본 선택을 요구합니다.
+
+
+### 주민 차량 저장
+
+`V20261129022806__create_resident_vehicles.sql`로 다음 두 테이블을 추가합니다. 이 Migration은 주민 차량만 추가하며 방문 차량은 다음 저장 절을 따릅니다. 신청 승인 테이블은 없습니다. 업무 기준은 [도메인 규칙](domainRules.md#주민-차량-관리), API는 [차량 계약](../api/vehicleManagementApi.md), 암호화·잠금은 [Server 설계](../../server/docs/vehicleManagement.md)를 참조합니다.
+
+| 테이블 | 컬럼·제약 |
+| --- | --- |
+| resident_vehicles | id UUID PK(등록 requestId), property_id UUID FK properties, unit_id UUID NOT NULL, unit_resident_id UUID nullable. (property_id,unit_id) 복합 FK units, (property_id,unit_resident_id,unit_id) 복합 FK unit_residents |
+| 번호·선택 정보 | plate_encrypted TEXT NOT NULL, plate_hmac VARCHAR(64) NOT NULL(소문자 hex), model VARCHAR(50), color VARCHAR(30), memo_encrypted TEXT. 번호·메모 원문 미저장 |
+| 상태·버전 | status VARCHAR(20) ACTIVE/RELEASED, revision BIGINT >=1. ACTIVE는 released_at NULL, RELEASED는 NOT NULL. (property_id,plate_hmac) 부분 UNIQUE WHERE status=ACTIVE |
+| 원본 처리 정보 | created_at·updated_at TIMESTAMPTZ NOT NULL, released_at TIMESTAMPTZ nullable, created_by·updated_by UUID NOT NULL FK users. 갱신·해제 시각은 생성 시각 이상 |
+| resident_vehicle_commands | id UUID PK(requestId), property_id UUID FK properties, vehicle_id UUID, actor_id UUID FK users, action VARCHAR(10) REGISTER/UPDATE/RELEASE, fingerprint VARCHAR(64) 소문자 hex, applied_revision BIGINT >=1, created_at TIMESTAMPTZ. (property_id,vehicle_id) 복합 FK resident_vehicles, (vehicle_id,applied_revision) UNIQUE |
+
+관계 참조를 위해 기존 unit_residents에 (property_id,id,unit_id) UNIQUE를 추가합니다. 기존 값·관계 ID는 변경하지 않습니다. 원본 목록은 (property_id,status,created_at DESC,id DESC), 세대 조회는 (property_id,unit_id,status) 인덱스를 사용합니다. 별도 연락처·주민 이름 스냅샷은 없습니다. 작업 기록에도 개인정보 원문은 남기지 않습니다. 과거 원문 비교·파기 보존 기간은 후속 정책이며 자동 삭제를 구현하지 않았습니다.
+
+
+### 방문 차량 저장
+
+`V20261129033123__create_visitor_vehicles.sql`로 방문 원본과 기간 처리 기록을 추가합니다. 업무 기준은 [방문 차량 규칙](domainRules.md#방문-차량-관리), 공개 계약은 [차량 API](../api/vehicleManagementApi.md#방문-차량-날짜와-허용-일수), 내부 잠금·확장 의존성은 [Server 설계](../../server/docs/vehicleManagement.md#방문-차량)를 따릅니다.
+
+| 테이블·구분 | 컬럼·제약 |
+| --- | --- |
+| visitor_vehicles 식별·소속 | id UUID PK(등록 requestId), property_id UUID FK properties, unit_id UUID NOT NULL. (property_id,unit_id) 복합 FK units, (property_id,id) UNIQUE |
+| 차량 정보 | plate_encrypted TEXT NOT NULL, plate_hmac VARCHAR(64) NOT NULL 소문자 hex, model VARCHAR(50), color VARCHAR(30), memo_encrypted TEXT. 주민·손님 연락처·이름 없음 |
+| 기간·처리 | start_date DATE NOT NULL(0001~9998년), allowed_days INTEGER 1~365, revision BIGINT >=1, created_at·updated_at TIMESTAMPTZ NOT NULL, released_at TIMESTAMPTZ nullable, created_by·updated_by UUID FK users. 갱신·해제 시각은 생성 시각 이상 |
+| 기간 겹침 제약 | public의 btree_gist 확장 사용. (property_id =, plate_hmac =, daterange(start_date,start_date+allowed_days,'[)') &&) EXCLUDE WHERE released_at IS NULL. 인접 기간 허용, 주민 차량과 별도 |
+| visitor_vehicle_commands | id UUID PK(requestId), property_id UUID FK properties, vehicle_id UUID, actor_id UUID FK users, action VARCHAR(10) REGISTER/UPDATE/EXTEND/RELEASE, fingerprint VARCHAR(64) 소문자 hex, applied_revision BIGINT >=1, created_at TIMESTAMPTZ. (property_id,vehicle_id) 복합 FK, (vehicle_id,applied_revision) UNIQUE |
+| 기간 변경 이력 | previous_start_date DATE·previous_allowed_days INTEGER nullable 쌍, applied_start_date DATE·applied_allowed_days INTEGER NOT NULL. REGISTER만 이전 기간 NULL·버전 1이며 나머지는 이전 기간 필수. 일수는 1~365 |
+
+만료·예정·허용 상태와 endDate·expiresAt는 날짜에서 계산하며 중복 컬럼·만료 배치·자동 revision 변경은 추가하지 않습니다. 목록은 (property_id,created_at DESC,id DESC), 세대별 조회는 (property_id,unit_id,start_date) 인덱스를 사용합니다. 원문을 감사 이력에 저장하지 않습니다. 기존 주민·세대·주민 차량 원본과 제약은 변경하지 않습니다.

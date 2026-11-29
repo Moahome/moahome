@@ -68,6 +68,9 @@ import com.moahome.server.property.service.RegistrationResidentPreviewService;
 import com.moahome.server.resident.service.ResidentListService;
 import com.moahome.server.resident.service.ResidentManagementService;
 import com.moahome.server.resident.service.ResidentRegistrationService;
+import com.moahome.server.vehicle.service.ResidentVehicleService;
+import com.moahome.server.vehicle.service.VisitorVehicleService;
+import com.moahome.server.vehicle.service.VehicleWriteAccess;
 import com.moahome.server.user.repo.UserRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -210,6 +213,15 @@ class OpenApiIntegrationTest {
 
 	@MockitoBean
 	private ResidentRegistrationService residentRegistration;
+
+	@MockitoBean
+	private ResidentVehicleService residentVehicles;
+
+	@MockitoBean
+	private VisitorVehicleService visitorVehicles;
+
+	@MockitoBean
+	private VehicleWriteAccess vehicleWriteAccess;
 
 	@MockitoBean
 	private ResidentImportService residentImport;
