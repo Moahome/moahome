@@ -31,8 +31,8 @@ API 서버는 `8080`에서 OpenAPI 문서와 업무 API를 제공하고, Swagger
 | 기준 | 문서 |
 | --- | --- |
 | 현재 현황·계획·검토 후보 | [프로젝트 개요](docs/domain/projectOverview.md) |
-| 건물 공지와 주민 열람 | [공지 관리·주민 열람 기획](docs/plans/residentCommunication.md) |
-| 관리비 부과 변경 기획 | [전체·동별 부과와 월 한정 임시 부과](docs/plans/billingSettings.md) |
+| 건물 공지와 주민 열람 | [공지사항 API](docs/api/noticeApi.md) |
+| 관리비 부과 설정 | [전체·동별 부과와 월 한정 임시 부과](docs/api/billingApi.md) |
 | 업무 정책·저장 구조 | [도메인 규칙](docs/domain/domainRules.md), [ERD](docs/domain/erd.md) |
 | 실행·인증 | [개발 환경](docs/development/developmentGuide.md), [JWT 인증](docs/development/securityDesign.md) |
 | 초기 운영·배포 | [AWS·Nginx·GitHub Actions 배포 계획](docs/operations/deploymentPlan.md), [Server 배포 실행·검증](server/docs/deploymentGuide.md) |

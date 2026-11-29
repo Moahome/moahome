@@ -167,7 +167,7 @@ Workspace에 `accounts:[{id,bankName,last4,alias,isPrimary,status}]`를 추가�
 
 동별 이동 요청은 `Selection.transferAllocations` 또는 `POST /transfers/from-transaction`의 `allocations`에 `[{buildingId,amount}]`를 보냅니다. 기존 이체의 미설정 이동금액은 `POST /transfers/{id}/allocations`의 `{allocations}`로 확정합니다. 같은 대상의 활성 동·양수 정수 원·중복 없는 동·이체 전액 합계를 검증합니다. 동일 배분의 재시도는 허용하고 이미 확정한 다른 배분은 `BANK_TRANSFER_ALLOCATION_CONFLICT`로 거부합니다. 기존 필드 생략 요청은 호환하지만 동이 있는데 미설정한 이체는 잔고 pending에 표시합니다. 양쪽 Workspace 행과 후속 상대 원본 미리보기는 `transferAllocations`를 반환합니다. Entry의 `transactionId`는 상세 이동용 실제 원본 ID이며 파생 Entry ID와 구분합니다.
 
-2026-11-07 동별 이체 한도: 저장 시 관리대상 잠금 안에서 기존 통장×동 원장을 재조회합니다. 입금 원본에서 설정해도 출금 통장의 소유금을 검증합니다. 보유금이 미확정이면 `BANK_TRANSFER_BALANCE_REQUIRED`(409), 한도 초과는 `BANK_TRANSFER_BALANCE_EXCEEDED`(409)이며 해당 요청 전체를 롤백합니다. 같은 배분의 재시도와 후속 상대 원본 대사는 기존 한도를 다시 소모하지 않습니다. 일반 지출의 확정 API에는 이 제한을 적용하지 않습니다. 은행 원본 이체 화면은 기존 잔고 API의 이체월~현재월 범위를 사용하고 수동 이체는 위 transfer-funds API로 통장 전체 한도까지 조회합니다. 한도 자체를 저장하는 테이블은 추가하지 않습니다. 업무 기준은 [다중 통장 운영](../domain/domainRules.md#다중-통장-운영)을 따릅니다.
+2026-11-07 동별 이체 한도: 저장 시 관리대상 잠금 안에서 기존 통장×동 원장을 재조회합니다. 입금 원본에서 설정해도 출금 통장의 소유금을 검증합니다. 보유금이 미확정이면 `BANK_TRANSFER_BALANCE_REQUIRED`(409), 한도 초과는 `BANK_TRANSFER_BALANCE_EXCEEDED`(409)이며 해당 요청 전체를 롤백합니다. 같은 배분의 재시도와 후속 상대 원본 대사는 기존 한도를 다시 소모하지 않습니다. 일반 지출의 확정 API에는 이 제한을 적용하지 않습니다. 은행 원본 이체 화면은 기존 잔고 API의 이체월~현재월 범위를 사용하고 수동 이체는 위 transfer-funds API로 통장 전체 한도까지 조회합니다. 한도 자체를 저장하는 테이블은 추가하지 않습니다. 업무 기준은 [다중 통장 운영](../domain/domainRules.md#다중-통장-운영-2026-10-18)을 따릅니다.
 
 `Selection.transfer`는 선택 입력이며 생략·null은 `false`로 처리합니다. 일반 입출금과 이전 클라이언트의 multipart 요청을 허용하되 명시한 `true`는 유지하고, 잘못된 boolean 값이나 다른 요청 필드의 검증을 완화하지 않습니다.
 
@@ -367,7 +367,7 @@ manualExpenseIds는 MANUAL 지출만 허용합니다. 삭제자·시각을 기�
 
 ## 수동 지출과 은행 출금 연결 (2026-11-27)
 
-상태: **코드 구현, 운영 미배포**. 업무 기준은 [도메인 확정 정책](../domain/domainRules.md#수동-지출과-은행-출금-연결-2026-11-27)이며 [Client](../../client/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)·[Server](../../server/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)에서 화면·트랜잭션을 구분합니다.
+상태: **코드 구현, 운영 미배포**. 업무 기준은 [도메인 확정 정책](../domain/domainRules.md#수동-지출과-은행-출금-연결-2026-11-27-사용자-확정)이며 [Client](../../client/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)·[Server](../../server/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)에서 화면·트랜잭션을 구분합니다.
 
 - `POST /api/properties/{propertyId}/banking/transactions/{id}/manual-expense`: `{expenseId: UUID}` → 최신 Workspace, `Cache-Control: no-store`. `{id}`는 실제 저장된 은행 출금 원본 ID입니다. ADMIN / MANAGER·현재 관리대상 권한을 서버에서 검사합니다.
 - `/import`의 `selection.rows[]`는 선택 `manualExpenseId`를 받습니다. 이 필드는 출금에만 허용하고 `expense`, 입금 분류, 이체 선택·상대 통장·배분과 함께 지정할 수 없습니다. 서버는 파일을 다시 읽어 실제 원본을 확인하고 저장·연결을 선택 전체와 한 트랜잭션으로 처리합니다.

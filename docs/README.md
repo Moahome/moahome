@@ -41,11 +41,8 @@
 
 ## 기획
 
-- [관리대상 생성 권한과 시스템 관리 개발 계획](plans/systemAdministration.md)
-- [관리비 부과 변경 기획](plans/billingSettings.md)
-- [주민 차량과 방문 차량 관리 기획](plans/vehicleManagement.md)
-- [건물별 공지·주민 안내 기획](plans/residentCommunication.md) · [공지사항 구현 상태](plans/residentCommunication.md#공지사항-우선-기획) · [주민 비로그인 열람·전용 링크](plans/residentCommunication.md#주민-비로그인-열람과-전용-링크)
-- [초기 설정 주민 명부·전화번호 동의 구현 범위](plans/residentRegistrationSetup.md)
+아직 필요한 후속 설계·검토안만 유지합니다. 구현이 끝나 정책·API·영역별 설계로 대체된 기획과 폐기한 구상은 삭제하며, 변경 이력은 Git에서 확인합니다.
+
 - [회계·정산과 손익계산서 확정 범위·개발 계획](plans/accountingSettlement.md)
 - [기본 계정 코드·통장 입출금 연결 설계](plans/accountingSettlement.md#31-기본-계정-코드)
 - [Client 손익계산서 화면·원천 상세·다운로드](../client/docs/incomeStatement.md)
