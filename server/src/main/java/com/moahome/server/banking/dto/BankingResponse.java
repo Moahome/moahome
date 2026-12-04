@@ -28,7 +28,11 @@ public final class BankingResponse {
 	}
 
 	public record Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
-	    List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved, boolean manualBankLinked) {
+	    List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved, boolean manualBankLinked, UUID refundPaymentId) {
+		public Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
+			List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved, boolean manualBankLinked) {
+			this(id, category, note, mode, saveAsRule, allocations, accountCode, accountName, accountResolved, manualBankLinked, null);
+		}
 		public Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
 		    List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved) {
 			this(id, category, note, mode, saveAsRule, allocations, accountCode, accountName, accountResolved, false);
@@ -116,9 +120,9 @@ public final class BankingResponse {
 	}
 
 	public record Preview(UUID propertyId, List<Transaction> rows, int duplicateCount, int beforeCutoffCount,
-	    Period period) {
+	    Period period, List<UUID> alreadyCountedIds) {
 		public Preview(UUID propertyId, List<Transaction> rows, int duplicateCount, int beforeCutoffCount) {
-			this(propertyId, rows, duplicateCount, beforeCutoffCount, null);
+			this(propertyId, rows, duplicateCount, beforeCutoffCount, null, List.of());
 		}
 	}
 }

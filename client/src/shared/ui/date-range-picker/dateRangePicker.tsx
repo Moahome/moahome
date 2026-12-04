@@ -1,33 +1,39 @@
 'use client';
 
 import type { DateRange } from '@/shared/lib/date-range';
-import { CalendarRangePicker } from '@/shared/ui/calendar-range-picker';
+import { CalendarPicker } from '@/shared/ui/calendar-picker';
 
-/** 입출금 조회는 공통 기간 달력의 날짜 모드로 시작일·종료일을 모두 선택합니다. */
+/** 실제 거래일의 양 끝을 같은 달력에서 선택하고 완료한 범위를 즉시 적용합니다. */
 export function DateRangePicker({
   value,
   onChange,
-  ...props
+  label = '조회 기간',
+  labelHidden,
+  disabled,
+  variant = 'input'
 }: {
   value: DateRange;
   onChange: (value: DateRange) => void;
-  referenceDate?: string;
   label?: string;
   labelHidden?: boolean;
   disabled?: boolean;
+  variant?: 'input' | 'text';
 }) {
   return (
-    <CalendarRangePicker
-      {...props}
-      mode={'date'}
-      value={{
-        start: value.startDate,
-        end: value.endDate
+    <CalendarPicker
+      label={label}
+      labelHidden={labelHidden}
+      disabled={disabled}
+      variant={variant}
+      showIcon
+      value={value.startDate}
+      rangeSelection={{
+        end: value.endDate,
+        onChange: (startDate, endDate) => onChange({
+          startDate,
+          endDate
+        })
       }}
-      onChange={(period) => onChange({
-        startDate: period.start,
-        endDate: period.end
-      })}
     />
   );
 }

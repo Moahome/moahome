@@ -9,7 +9,6 @@ import type {
   ConfigureAccountingRequest,
   IncomeStatementQuery,
   IncomeStatementWorkspace,
-  ReviewAccountingExpenseRequest,
   ReviewAccountingRevenueRequest
 } from './incomeStatementApiTypes';
 
@@ -101,7 +100,7 @@ export async function getIncomeStatementWorkspace({
     invalid();
   if (value.households !== undefined && (!Array.isArray(value.households) || value.households.some((row) =>
     !row || !id(row.unitId) || typeof row.label !== 'string' || !amount(row.receivable) || !amount(row.advance)
-    || BigInt(row.receivable) < BigInt(0) || BigInt(row.advance) < BigInt(0)
+    || BigInt(row.advance) < BigInt(0)
     || !value.accounts.some((account) => account.id === row.receivableAccountId && account.code === '102' && account.group === 'asset')
     || !value.accounts.some((account) => account.id === row.advanceAccountId && account.code === '201' && account.group === 'liability')
     || typeof row.path !== 'string' || !row.path.startsWith('/banking/monthly/'))))
@@ -134,16 +133,9 @@ export async function configureAccounting(propertyId: string, request: Configure
 }
 
 export {
-  createAccountingAccount
+  createAccountingAccount,
+  reviewAccountingExpense
 } from '@/features/accounting-accounts';
-
-export async function reviewAccountingExpense(propertyId: string, expenseId: string, request: ReviewAccountingExpenseRequest) {
-  await authenticatedAPI<void>({
-    method: 'POST',
-    url: `/api/properties/${propertyId}/accounting/expenses/${expenseId}/reviews`,
-    data: request
-  });
-}
 
 export async function reviewAccountingRevenue(propertyId: string, itemId: string, request: ReviewAccountingRevenueRequest) {
   await authenticatedAPI<void>({

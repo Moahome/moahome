@@ -264,7 +264,7 @@ for (const width of [1440, 390]) {
     if (width >= 768) {
       const controls = await Promise.all([
         conditions.getByRole('button', {
-          name: /^조회 기간:/
+          name: /^조회 월:/
         }).boundingBox(),
         conditions.getByRole('combobox', {
           name: '조회 통장',

@@ -48,6 +48,6 @@ export const DEFAULT_EXPENSE_ACCOUNTS: readonly ExpenseAccountOption[] = [
   },
   {
     code: '813',
-    name: '잡비'
+    name: '기타비'
   }
 ];

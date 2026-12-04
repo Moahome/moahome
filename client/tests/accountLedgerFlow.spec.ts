@@ -80,11 +80,11 @@ for (const width of [1440, 360]) {
     await mockSettlement(page);
     await mockLedger(page);
     await page.goto(`${BASE}?${RANGE}`);
-    const filters = page.getByRole('form', {
+    const filters = page.getByRole('group', {
       name: '원장 조회 조건'
     });
     const period = await filters.getByRole('button', {
-      name: /^조회 기간:/
+      name: /^조회 월:/
     }).boundingBox();
     const account = await filters.getByRole('combobox', {
       name: '계정과목',
@@ -93,7 +93,7 @@ for (const width of [1440, 360]) {
     expect(period).not.toBeNull();
     expect(account).not.toBeNull();
     if (width >= 768) {
-      expect(period!.width).toBeLessThanOrEqual(280);
+      expect(period!.width).toBeLessThanOrEqual(400);
       expect(period!.x).toBeLessThan(account!.x);
     } else {
       expect(period!.y).toBeLessThan(account!.y);
@@ -161,10 +161,6 @@ for (const width of [1440, 360]) {
       exact: true
     }).click();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', {
-      name: '조회',
-      exact: true
-    }).click();
     await expect(page).toHaveURL(new RegExp(`account=${LEDGER_COST}`));
     await expect(page.getByRole('article', {
       name: '반영 내역 23건',
@@ -461,6 +457,7 @@ for (const width of [1440]) {
       name: '101 통장',
       exact: true
     }).click();
+    await expect(page).toHaveURL(new RegExp(`account=${LEDGER_BANK}`));
     await page.getByRole('option', {
       name: '802 청소비',
       exact: true
@@ -470,10 +467,6 @@ for (const width of [1440]) {
       exact: true
     })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', {
-      name: '조회',
-      exact: true
-    }).click();
     await expect.poll(() => new URL(page.url()).searchParams.getAll('account').sort()).toEqual([LEDGER_BANK, LEDGER_COST].sort());
     await expect(account).toContainText('101 통장 외 1개');
     const table = page.getByRole('table', {

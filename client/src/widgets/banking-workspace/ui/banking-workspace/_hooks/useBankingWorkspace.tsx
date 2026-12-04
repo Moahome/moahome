@@ -34,7 +34,16 @@ import {
   getQueryDateRange,
   isDateInRange
 } from '@/shared/lib/date-range';
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  useQuery,
+  useQueryClient
+} from '@tanstack/react-query';
+import { getBankingBalances } from '../../../api/bankingBalanceApi';
+import {
+  compareBankingTransactions,
+  getTransactionBalances,
+  getImportTransactionBalances
+} from '../../../model/bankTransactionBalance';
 import {
   useRouter,
   useSearchParams
@@ -199,6 +208,16 @@ deletable: boolean })[];
   const visibleAccountIds = new Set(accounts.map((account) => account.id));
   const activeAccountId = accountId === 'ALL' ? accounts.find((account) => account.isPrimary && account.status === 'ACTIVE')?.id : accountId;
   const importAccount = accounts.find((account) => account.id === activeAccountId);
+  // 업로드는 선택한 통장의 현재 장부, 거래·지출 목록은 조회 종료 월의 통장별 장부에서 잔액을 계산합니다.
+  const balanceMonth = view === 'upload' ? data.asOf.slice(0, 7) : currentMonth;
+  const ledgerBalances = useQuery({
+    queryKey: ['banking-balances', session.data?.id, propertyId, balanceMonth, 'transactions'],
+    enabled: Boolean(session.data) && (view !== 'upload' || Boolean(preview)),
+    queryFn: ({
+      signal
+    }) => getBankingBalances(propertyId, balanceMonth, undefined, signal),
+    retry: false
+  });
   // 은행 원본 지원 여부는 서버 응답을 사용하며 미지원 통장만 공통 양식으로 가져옵니다.
   const usesCommonTemplate = importAccount?.importSupport?.enabled === false;
   const importSupport = usesCommonTemplate ? COMMON_BANK_IMPORT_SUPPORT : importAccount?.importSupport;
@@ -228,9 +247,9 @@ deletable: boolean })[];
     return receiptById.get(row.id)?.deletable ?? !receiptIds.has(row.id);
   }
 
-  // 수동 수납은 은행 원본을 만들지 않으며 연결 전 항목만 함께 표시합니다. 연결되면 은행 행 하나로 남습니다.
-  const source = preview?.rows ?? (view === 'upload' ? [] : [...data.rows, ...(view === 'transactions' ? receiptRows : [])]
-    .sort((a, b) => `${b.date} ${b.time ?? ''}`.localeCompare(`${a.date} ${a.time ?? ''}`)));
+  // 지출 목록의 잔액도 검색·동 필터를 적용하기 전의 입금과 출금 전체로 계산합니다.
+  const ledgerRows = [...data.rows, ...receiptRows];
+  const source = preview?.rows ?? (view === 'upload' ? [] : [...(view === 'expenses' ? data.rows : ledgerRows)].sort(compareBankingTransactions));
   const baseRows = source.filter((row) => (preview || isDateInRange(row.date, dateRange))
     && (preview || review !== 'duplicates' || duplicateIds.has(row.id))
     && (preview || !data.accounts?.length || visibleAccountIds.has(row.accountId))
@@ -296,6 +315,10 @@ deletable: boolean })[];
   }
 
   const selected = preview?.rows.filter((row) => !excluded.includes(row.id)) ?? [];
+  const ledgerAccounts = ledgerBalances.data?.accounts ?? [];
+  const transactionBalances = view === 'upload'
+    ? getImportTransactionBalances(ledgerAccounts.find((account) => account.id === activeAccountId), selected, preview?.alreadyCountedIds, manualExpenseLinks)
+    : getTransactionBalances(ledgerRows, ledgerAccounts, getMonthDateRange(balanceMonth).endDate);
   const selectedIncome = selected.filter((row) => row.direction === 'INCOME').length;
   // 미리보기 합계는 검색·페이지·저장 선택과 무관하게 가져올 수 있는 거래 전체를 기준으로 계산합니다.
   // 수동 입금도 합산하되 취소 이력 행은 제외합니다. 은행에 연결된 수동 입금은 원본 행만 남아 한 번 집계됩니다.
@@ -464,6 +487,7 @@ deletable: boolean })[];
     },
     results: {
       propertyId,
+      transactionBalances,
       view,
       router,
       searchParams,

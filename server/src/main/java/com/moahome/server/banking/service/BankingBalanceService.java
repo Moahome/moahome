@@ -28,6 +28,7 @@ import com.moahome.server.expense.repo.*;
 import com.moahome.server.payment.domain.Payment;
 import com.moahome.server.banking.exception.BankingException;
 import com.moahome.server.payment.repo.PaymentRepository;
+import com.moahome.server.payment.repo.PaymentRefundRepository;
 import com.moahome.server.property.domain.Building;
 import com.moahome.server.property.domain.BuildingStatus;
 import com.moahome.server.property.domain.Unit;
@@ -53,6 +54,7 @@ public class BankingBalanceService {
 	private final BankTransferPostingService transferPostings;
 
 	private final PaymentRepository payments;
+	private final PaymentRefundRepository refunds;
 
 	private final ExpenseRepository expenses;
 
@@ -91,7 +93,8 @@ public class BankingBalanceService {
 	    IncomeAllocationRepository incomeAllocations,
 	    OpeningBalanceBatchRepository openingBatches,
 	    BankOpeningBalanceRepository bankOpenings, BankTransferRepository transfers,
-	    BankBalanceCheckRepository balanceChecks, InitialBalanceCorrections corrections, BankBillingStartService billingStart, BankTransferPostingService transferPostings) {
+	    BankBalanceCheckRepository balanceChecks, InitialBalanceCorrections corrections, BankBillingStartService billingStart, BankTransferPostingService transferPostings, PaymentRefundRepository refunds) {
+		this.refunds = refunds;
 		this.access = access;
 		this.properties = properties;
 		this.buildings = buildings;
@@ -289,6 +292,14 @@ public class BankingBalanceService {
 			    part.getBuildingId(), e.getExpenseDate(), original == null ? null : original.getTransactionTime(),
 			    security.decrypt(e.getCategoryEncrypted()), "0", amount(part.getAllocatedAmount()), null,
 			    e.getBankAccountId()));
+		}
+		// 실제 통장 잔액에는 은행 원본이 이미 포함됩니다. 동별 보유금에만 환급 출금을 보충합니다.
+		for (var refund : refunds.findByPropertyIdAndStatus(property, "ACTIVE")) {
+			if (refund.getBuildingId() == null) continue;
+			var original = allBankById.get(refund.getBankTransactionId());
+			allEntries.add(new BankingBalanceResponse.Entry(refund.getBankTransactionId(), refund.getBuildingId(),
+				refund.getRefundDate(), original == null ? null : original.getTransactionTime(), "관리비 환급", "0",
+				amount(refund.getAmount()), null, refund.getBankAccountId()));
 		}
 		allEntries.addAll(transferPostings.buildingEntries(property));
 		List<BankBalanceCheck> directChecks = balanceChecks.findByPropertyIdOrderByCheckedAtDescCreatedAtDesc(property);

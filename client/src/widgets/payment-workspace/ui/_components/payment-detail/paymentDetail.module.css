@@ -1,4 +1,8 @@
 .modal {
+  &[data-confirming='true'] {
+    width: min(460px, calc(100vw - 48px));
+  }
+
   width: min(720px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
   margin: auto;
@@ -35,6 +39,10 @@
 }
 
 .header {
+  &[hidden] {
+    display: none;
+  }
+
   display: flex;
   flex-shrink: 0;
   justify-content: space-between;

@@ -4,14 +4,17 @@ export {
   editAccountingAccount,
   changeAccountingAccountStatus,
   deleteAccountingAccount,
-  getAccountingAccountHistory
+  getAccountingAccountHistory,
+  getExpenseReviewOptions,
+  reviewAccountingExpense
 } from './api/accountingAccountApi';
 export type {
   AccountGroup,
   AccountingAccountSetting,
   AccountingAccountsWorkspace,
   AccountingAccountChange,
-  CreateAccountingAccountRequest
+  CreateAccountingAccountRequest,
+  ReviewAccountingExpenseRequest
 } from './api/accountingAccountApiTypes';
 export {
   ACCOUNT_GROUP_LABELS,

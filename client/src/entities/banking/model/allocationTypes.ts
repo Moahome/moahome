@@ -25,6 +25,9 @@ export interface ExpenseAccountSelection {
 }
 
 export type ExpenseDraft = ExpenseAccountSelection & {
+  automaticRefund?: boolean;
+  refundPaymentId?: string | null;
+  refundRequestId?: string | null;
   category: string;
   note: string;
   mode: 'EQUAL' | 'RATIO' | 'AMOUNT' | 'PROPERTY';

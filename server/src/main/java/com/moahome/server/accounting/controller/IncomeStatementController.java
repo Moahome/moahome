@@ -49,6 +49,14 @@ public class IncomeStatementController {
 		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}
 
+
+	@GetMapping("/expenses/{expenseId}/reviews")
+	public ResponseEntity<IncomeStatementResponse.ExpenseReviewOptions> expenseReviewOptions(
+		@AuthenticationPrincipal AuthPrincipal user, @PathVariable UUID propertyId, @PathVariable UUID expenseId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(writes.expenseReviewOptions(UUID.fromString(user.userId()), propertyId, expenseId));
+	}
+
 	@PostMapping("/expenses/{expenseId}/reviews")
 	public ResponseEntity<Void> review(@AuthenticationPrincipal AuthPrincipal user, @PathVariable UUID propertyId,
 		@PathVariable UUID expenseId, @Valid @RequestBody AccountingRequests.ReviewExpense request) {

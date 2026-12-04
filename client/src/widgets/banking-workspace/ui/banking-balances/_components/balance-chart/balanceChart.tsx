@@ -153,7 +153,7 @@ presentation?: 'modal' | 'page' }) {
           {
             key: 'expense',
             header: '출금',
-            render: (row) => formatBalanceMoney(-BigInt(row.expense))
+            render: (row) => formatBalanceMoney(row.expense)
           }
         ]}
       />

@@ -96,6 +96,23 @@ export function getManagementMobileBack(pathname: string, basePath: string, mont
       title: '다운로드'
     };
   }
+  // 입금 내역 다운로드는 월별 목록 대신 같은 세대의 전체 내역으로 복귀합니다.
+  const receiptDownloadPath = pathname.match(/\/(banking|payments)\/monthly\/(\d{4}-(?:0[1-9]|1[0-2]))\/([0-9a-f-]{36})\/receipts\/download$/i);
+  if (receiptDownloadPath) {
+    const query = new URLSearchParams(period);
+    const year = context.get('year');
+    if (year === 'ALL' || /^\d{4}$/.test(year ?? ''))
+      query.set('year', year!);
+    const receiptQuery = context.get('q');
+    if (receiptQuery)
+      query.set('q', receiptQuery.slice(0, 200));
+
+    return {
+      href: `${pathname.slice(0, -'/download'.length)}${query.size ? `?${query}` : ''}`,
+      label: '뒤로가기',
+      title: '다운로드'
+    };
+  }
   // 전체 입금 내역은 직접 접근·새로고침 후에도 같은 조회월·세대의 수납 상세로 돌아갑니다.
   const receiptsPath = pathname.match(/\/(banking|payments)\/monthly\/(\d{4}-(?:0[1-9]|1[0-2]))\/([0-9a-f-]{36})\/receipts$/i);
   if (receiptsPath)

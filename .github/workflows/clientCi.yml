@@ -18,6 +18,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.changes.outputs.mode }}
     defaults:
       run:
         working-directory: client
@@ -27,20 +29,45 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Verify change classification
+        run: node --test scripts/clientCiChanges.test.mjs
+      - name: Classify changed files
+        id: changes
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/clientCiChanges.mjs
+      - uses: actions/setup-node@v6
+        if: steps.changes.outputs.mode != 'docs'
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci
+        if: steps.changes.outputs.mode != 'docs'
+      - name: Validate deployment JSON
+        if: steps.changes.outputs.mode != 'docs'
+        run: node -e "const fs = require('node:fs'); if (fs.existsSync('vercel.json')) JSON.parse(fs.readFileSync('vercel.json', 'utf8'));"
       - run: npm run lint
+        if: steps.changes.outputs.mode == 'full'
       - run: npm run typecheck
+        if: steps.changes.outputs.mode == 'full'
+      - run: npm run build
+        if: steps.changes.outputs.mode == 'build'
       - run: npx --no-install playwright install --with-deps chromium
+        if: steps.changes.outputs.mode == 'full'
       # Playwright가 프로덕션 빌드 후 서버를 시작하므로 별도 중복 빌드는 생략합니다.
       - name: Build and run all tests
+        if: steps.changes.outputs.mode == 'full'
         run: npm test -- --workers=2
       - name: Upload test results
-        if: always()
+        if: always() && steps.changes.outputs.mode == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: client-test-results
@@ -52,7 +79,8 @@ jobs:
 
   deploy:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_DEPLOY_ENABLED == 'true'
+    # 백엔드 운영 검증 후 이 임시 보류를 제거하고 프론트를 공개합니다.
+    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_DEPLOY_ENABLED == 'true' && needs.verify.outputs.mode != 'docs'
     runs-on: ubuntu-24.04
     environment: production
     env:

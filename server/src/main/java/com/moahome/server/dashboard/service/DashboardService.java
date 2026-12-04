@@ -82,7 +82,7 @@ public class DashboardService {
 			bank.accounts());
 		// 6개월 수납 계산에는 누적 원장 한 벌만 전송하고 대시보드에서 사용하지 않는 처리 이력은 제외합니다.
 		var paymentData = new PaymentResponse.Ledger(ledger.propertyId(), ledger.asOf(), ledger.accounts(),
-			ledger.units(), ledger.charges(), ledger.payments(), List.of(), ledger.openingCredits(), ledger.buildings());
+			ledger.units(), ledger.charges(), ledger.payments(), List.of(), ledger.openingCredits(), ledger.buildings(), ledger.refunds());
 		return new DashboardResponse(property, context.name(), month.toString(), today, OffsetDateTime.now(clock),
 			monthlyBank, selectedBalances, paymentData, tasks);
 	}

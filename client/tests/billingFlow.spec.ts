@@ -751,14 +751,20 @@ test('업무 API 권한·장애·다른 대상 응답을 빈 청구로 숨기지
 });
 
 
-for (const width of [1600, 1280, 390, 320]) {
-  test(`백만 원 부과 합계 ${width}px는 숫자를 한 줄에 유지하고 실제 본문 폭에 맞춰 배치`, async ({ page }) => {
-    const state = await mockBilling(page); state.millionSummary = true;
+test('백만 원 부과 합계는 PC·모바일 본문 폭에서 한 줄로 표시한다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  const state = await mockBilling(page);
+  state.millionSummary = true;
+  await page.setViewportSize({
+    width: 1600,
+    height: 1000
+  });
+  await page.goto(`${BASE}?month=2026-10`);
+  for (const width of [1600, 1280, 390, 320]) {
     await page.setViewportSize({
       width,
       height: 1000
     });
-    await page.goto(`${BASE}?month=2026-10`);
     const amount = page.getByRole('article', {
       name: '확정 청구 합계 1,000,000원',
       exact: true
@@ -773,8 +779,8 @@ for (const width of [1600, 1280, 390, 320]) {
     expect(metrics.height).toBeLessThanOrEqual(metrics.line + 1);
     expect(metrics.width).toBeLessThan(metrics.card);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-}
+  }
+});
 
 for (const width of [1440]) {
   test(`기본 전체와 임시 동별을 독립 선택하고 저장·재진입한다 ${width}px`, async ({ page }) => {

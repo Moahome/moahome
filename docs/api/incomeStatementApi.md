@@ -32,7 +32,7 @@
 | `expenses` | 유효 지출의 `{id,transactionId,date,name,amount,accountId,recognitionMonth,revision,transferCandidates,transferPaymentId}` |
 | `revenueItems` | 동일 부과 항목 ID별 `{id,name,amount,recognized,revision,sourceContext}`; 실제 부과월을 원본별로 표시 |
 | `receivables` | 외부 부담별 `{id,accountCode,name,date,counterparty,amount,received,remaining,path}`; 발생 지출 날짜가 선택 기간에 속한 `102 미수금`의 발생·회수·조회 종료 월말 잔액. 손익에 합산하지 않음 |
-| `households` | `{unitId,label,receivableAccountId,advanceAccountId,receivable,advance,path}`; 조회 종료 월말 미납 102·선입금 201 자동 잔액. 손익 records에 포함하지 않음 |
+| `households` | `{unitId,label,receivableAccountId,advanceAccountId,receivable,advance,path}`; 조회 종료 월말 102 자동 잔액. receivable은 미납 양수·과납 음수이며 advance는 호환용 0. 기존 advanceAccountId는 보존하되 동일 과납을 201에 중복 표시하지 않음. 손익 records에 포함하지 않음 |
 | `otherIncomes` | 자동 연결된 기타 입금의 `{id,transactionId,date,name,amount,accountId}`; id는 수납 ID. 기존 실제 회수액을 제외한 `901 영업외수익`이며 기존 동 배분으로 집계. 103으로 연결한 입금은 accountId=103이며 손익 records에서 제외 |
 
 `NO_BILLING`은 첫 부과 기준 없음, `BEFORE_START`는 첫 부과월 전 조회, `REVIEW_REQUIRED`는 미반영 자료가 남은 잠정 합계, `READY`는 현재 등록·확인 자료를 집계할 수 있는 상태입니다. `READY`도 기초 잔액·자동전표 대조 또는 마감 완료를 보증하지 않습니다.

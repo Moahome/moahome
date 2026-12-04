@@ -24,7 +24,7 @@ public enum DefaultAccount {
 	COMMISSION("809", "지급수수료", IncomeGroup.OPERATING_EXPENSE, null),
 	SUPPLIES("810", "소모품", IncomeGroup.OPERATING_EXPENSE, null),
 	INSURANCE("812", "보험료", IncomeGroup.OPERATING_EXPENSE, null),
-	MISCELLANEOUS("813", "잡비", IncomeGroup.OPERATING_EXPENSE, null);
+	MISCELLANEOUS("813", "기타비", IncomeGroup.OPERATING_EXPENSE, null);
 
 	private final String code;
 	private final String name;
@@ -65,6 +65,8 @@ public enum DefaultAccount {
 			case SEPTIC -> List.of(name, "정화조");
 			case COMMUNICATION -> List.of(name, "전화요금", "인터넷요금", "문자수수료");
 			case SUPPLIES -> List.of(name, "소모품비");
+			// 이전 거래의 적요는 보존하므로 과거 명칭도 같은 기본 과목으로 연결합니다.
+			case MISCELLANEOUS -> List.of(name, "잡비");
 			default -> List.of(name);
 		};
 	}

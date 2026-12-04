@@ -20,6 +20,12 @@ public record IncomeStatementResponse(UUID propertyId, String propertyName, Offs
 			accounts, records, issues, expenses, revenueItems, receivables, otherIncomes, List.of());
 	}
 
+	public record ExpenseReviewOptions(int revision, String currentCode, List<ExpenseReviewAccount> accounts) {
+	}
+
+	public record ExpenseReviewAccount(UUID id, String code, String name) {
+	}
+
 	public record Household(UUID unitId, String label, UUID receivableAccountId, UUID advanceAccountId,
 		String receivable, String advance, String path) {
 	}

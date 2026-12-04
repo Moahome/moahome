@@ -40,7 +40,7 @@ import { Dropdown } from '@/shared/ui/form-controls';
 import { ListHeader } from '@/shared/ui/list-header';
 import { ListCard } from '@/shared/ui/list-card';
 import { ListToolbar } from '@/shared/ui/list-toolbar';
-import { MonthRangePicker } from '@/shared/ui/month-range-picker';
+import { MonthPicker } from '@/shared/ui/month-picker';
 import { Pagination } from '@/shared/ui/pagination';
 import { useReportDownload } from '@/shared/ui/report-download';
 import { ServiceIcon } from '@/shared/ui/service-icon';
@@ -76,7 +76,6 @@ presentation?: 'main' | 'billing' }) {
     openDownload
   } = useReportDownload();
   const base = `/manage/${propertyId}/accounting/ledger`;
-  const queryString = search.toString();
   const accountIds = [...new Set(search.getAll('account'))].filter(Boolean).sort();
   const buildingId = search.get('building') ?? '';
   const bankAccountId = search.get('bank') ?? '';
@@ -100,6 +99,8 @@ presentation?: 'main' | 'billing' }) {
       signal
     }),
     enabled: Boolean(session.data) && valid,
+    placeholderData: (previous, query) => query?.queryKey[1] === session.data?.id
+      && query?.queryKey[2] === propertyId ? previous : undefined,
     retry: false,
     gcTime: 0
   });
@@ -111,18 +112,6 @@ presentation?: 'main' | 'billing' }) {
     startMonth: currentMonth,
     endMonth: currentMonth
   };
-  const [selection, setSelection] = useState({
-    key: queryString,
-    range,
-    accountIds,
-    buildingId
-  });
-  const draft = selection.key === queryString ? selection : {
-    key: queryString,
-    range,
-    accountIds,
-    buildingId
-  };
   const [payableSelection, setPayableSelection] = useState<{ id?: string } | null>(null);
   const [sourceRow, setSourceRow] = useState<LedgerRow | null>(null);
   const source = sourceRow?.entry.source;
@@ -132,20 +121,20 @@ presentation?: 'main' | 'billing' }) {
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pageCount) : 1;
   const ready = data && valid && !query.isFetching && !query.isError;
   const canShow = ready && data.supported && ['READY', 'REVIEW_REQUIRED'].includes(data.completeness);
-  const buildings = getSortedBuildings((data?.buildings ?? []).filter((row) => !row.deleted || row.id === draft.buildingId));
+  const buildings = getSortedBuildings((data?.buildings ?? []).filter((row) => !row.deleted || row.id === buildingId));
   const accounts = [...(data?.accounts ?? [])].sort((left, right) => left.code.localeCompare(right.code));
 
-  /** 조회 전 입력과 적용된 주소를 구분하고 새 조건에서는 첫 페이지부터 표시합니다. */
-  function apply(nextRange = draft.range) {
+  /** 조회 조건은 선택 즉시 적용하고 과목이 달라지면 통장 세부 선택과 페이지를 초기화합니다. */
+  function apply(nextRange = range, nextAccounts = accountIds, nextBuilding = buildingId) {
     if (!isValidMonthRange(nextRange))
       return;
     const params = setMonthRangeQuery(new URLSearchParams(search.toString()), nextRange);
-    if (draft.accountIds.join(',') !== accountIds.join(','))
+    if (nextAccounts.join(',') !== accountIds.join(','))
       params.delete('bank');
     params.delete('account');
-    draft.accountIds.forEach((id) => params.append('account', id));
-    if (draft.buildingId)
-      params.set('building', draft.buildingId);
+    nextAccounts.forEach((id) => params.append('account', id));
+    if (nextBuilding)
+      params.set('building', nextBuilding);
     else
       params.delete('building');
     params.delete('page');
@@ -285,33 +274,32 @@ presentation?: 'main' | 'billing' }) {
           </>
         )}
       />
-      <form
+      <div
         className={styles.filters}
+        role={'group'}
         aria-label={'원장 조회 조건'}
         data-has-buildings={buildings.length > 0}
-        onSubmit={(event) => {
-          event.preventDefault();
-          apply();
-        }}
       >
-        <MonthRangePicker
-          label={'조회 기간'}
+        <MonthPicker
+          label={'조회 월'}
           labelHidden
-          value={draft.range}
-          referenceMonth={currentMonth}
-          onChange={(value) => {
-            setSelection({
-              ...draft,
-              range: value
-            });
-            apply(value);
-          }}
+          variant={'text'}
+          value={valid ? range.endMonth : currentMonth}
+          rangeStart={valid ? range.startMonth : currentMonth}
+          onChange={(month) => apply({
+            startMonth: month,
+            endMonth: month
+          })}
+          onRangeChange={(startMonth, endMonth) => apply({
+            startMonth,
+            endMonth
+          })}
         />
         <Dropdown
           aria-label={'계정과목'}
           placeholder={query.isError ? '계정과목 조회 실패' : '계정과목'}
           multiple
-          value={draft.accountIds}
+          value={accountIds}
           options={[
             {
               value: '',
@@ -322,36 +310,20 @@ presentation?: 'main' | 'billing' }) {
               label: `${account.code} ${account.name}`
             }))
           ]}
-          onChange={(value) => setSelection({
-            ...draft,
-            accountIds: value
-          })}
+          onChange={(value) => apply(range, value)}
         />
         <BuildingFilter
           aria-label={'조회 동'}
           placeholder={query.isError ? '조회 동 확인 필요' : '조회 동'}
-          value={draft.buildingId}
+          value={buildingId}
           buildings={buildings.map((building) => ({
             value: building.id,
             label: `${building.name}${building.deleted ? ' (삭제된 동)' : ''}`
           }))
           }
-          onChange={(value) => setSelection({
-            ...draft,
-            buildingId: value
-          })}
+          onChange={(value) => apply(range, accountIds, value)}
         />
-        <Button
-          type={'submit'}
-          leadingIcon={(
-            <ServiceIcon
-              name={'search'}
-            />
-          )}
-        >
-          조회
-        </Button>
-      </form>
+      </div>
       {!valid && (
         <StateMessage
           variant={'no-results'}

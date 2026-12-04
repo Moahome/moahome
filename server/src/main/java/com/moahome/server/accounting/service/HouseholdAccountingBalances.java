@@ -10,7 +10,7 @@ import java.util.UUID;
 import com.moahome.server.accounting.dto.IncomeStatementResponse;
 import com.moahome.server.payment.dto.PaymentResponse;
 
-/** 수납 원장의 확정 충당·인계 자료로 102 미수금과 201 선수금을 자동 계산하며 손익 전표를 만들지 않습니다. */
+/** 수납 원장의 확정 충당·인계 자료로 102의 미수·과납 잔액을 자동 계산하며 손익 전표를 만들지 않습니다. */
 final class HouseholdAccountingBalances {
 	private HouseholdAccountingBalances() {
 	}
@@ -42,7 +42,7 @@ final class HouseholdAccountingBalances {
 				throw new IllegalStateException("Household receipt exceeds original amount");
 			advances.merge(unit, remaining, BigDecimal::add);
 		}
-		// 기존 선납 인계는 선수금 잔액에만 반영하고 은행 입금·당기 수익으로 재생성하지 않습니다.
+		// 기존 선납 인계는 미수·과납 계산의 차감 근거로만 사용하고 은행 입금·당기 수익으로 재생성하지 않습니다.
 		for (PaymentResponse.OpeningCredit opening : ledger.openingCredits()) {
 			if (opening.date().isAfter(end.atEndOfMonth()))
 				continue;
@@ -52,21 +52,28 @@ final class HouseholdAccountingBalances {
 				throw new IllegalStateException("Household opening credit exceeds original amount");
 			advances.merge(opening.unitId(), remaining, BigDecimal::add);
 		}
+		// 실제 환급일 이후에는 과납 잔액을 줄여 음수 미수금을 0원 방향으로 반제합니다.
+		for (var refund : ledger.refunds()) {
+			if (!refund.date().isAfter(end.atEndOfMonth()))
+				advances.merge(refund.unitId(), new BigDecimal(refund.amount()).negate(), BigDecimal::add);
+		}
 		List<IncomeStatementResponse.Household> result = new ArrayList<>();
 		for (PaymentResponse.Unit unit : ledger.units()) {
 			BigDecimal debt = unpaid.getOrDefault(unit.id(), BigDecimal.ZERO);
 			BigDecimal advance = advances.getOrDefault(unit.id(), BigDecimal.ZERO);
 			if (debt.signum() < 0)
 				throw new IllegalStateException("Household allocations exceed issued charge");
-			if (debt.signum() == 0 && advance.signum() == 0)
+			BigDecimal balance = debt.subtract(advance);
+			if (balance.signum() == 0)
 				continue;
+			// 기존 201 응답 필드는 호환용 0으로 유지하고 동일 과납을 자산·부채 양쪽에 중복 집계하지 않습니다.
 			result.add(new IncomeStatementResponse.Household(unit.id(), unit.label(), receivableAccount, advanceAccount,
-				debt.toPlainString(), advance.toPlainString(), "/banking/monthly/" + end + "/" + unit.id() + "?month=" + end));
+				balance.toPlainString(), "0", "/banking/monthly/" + end + "/" + unit.id() + "?month=" + end));
 		}
 		return List.copyOf(result);
 	}
 
-	/** 조회 월말 이후 청구에 배분된 금액은 당시 선수금으로 남기고 현재 원장을 수정하지 않습니다. */
+	/** 조회 월말 이후 청구에 배분된 금액은 당시 음수 과납으로 남기고 현재 원장을 수정하지 않습니다. */
 	private static BigDecimal apply(UUID unit, List<PaymentResponse.Allocation> allocations,
 		Map<UUID, PaymentResponse.Charge> charges, Map<UUID, BigDecimal> unpaid) {
 		BigDecimal used = BigDecimal.ZERO;

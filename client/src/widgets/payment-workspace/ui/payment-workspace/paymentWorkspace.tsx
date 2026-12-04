@@ -36,8 +36,7 @@ import {
 } from '@/shared/lib/date-range';
 import {
   getQueryMonthRange,
-  setMonthRangeQuery,
-  type MonthRange
+  setMonthRangeQuery
 } from '@/shared/lib/month-range';
 import {
   getMonthlyRangeRows,
@@ -141,16 +140,24 @@ export function PaymentWorkspace({
     setMonth: setWorkspaceMonth,
     busy
   } = usePaymentWorkspace();
-  const range = getQueryMonthRange(searchParams, workspaceMonth);
+  // 이전 기간 주소도 종료 월의 수납 내역만 엽니다.
+  const selectedMonth = getQueryMonthRange(searchParams, workspaceMonth).endMonth;
+  const range = {
+    startMonth: selectedMonth,
+    endMonth: selectedMonth
+  };
   const dateRange = getQueryDateRange(searchParams, ledger.asOf);
 
-  /** 연도를 포함한 시작·종료 월을 URL에 저장하고 기간 변경 시 이전 선택과 상세 지정을 해제합니다. */
-  function setRange(value: MonthRange) {
+  /** 수납 조회 월을 바꾸고 이전 세대 선택과 상세 지정을 해제합니다. */
+  function setMonthlyCollectionMonth(value: string) {
     setMonthlySelection(null);
     setSelection(null);
     setPage(1);
-    setWorkspaceMonth(value.endMonth);
-    const query = setMonthRangeQuery(new URLSearchParams(searchParams.toString()), value);
+    setWorkspaceMonth(value);
+    const query = setMonthRangeQuery(new URLSearchParams(searchParams.toString()), {
+      startMonth: value,
+      endMonth: value
+    });
     query.delete('unit');
     query.delete('startDate');
     query.delete('endDate');
@@ -175,10 +182,7 @@ export function PaymentWorkspace({
 
   function setMonth(value: string) {
     if (view === 'monthly')
-      setRange({
-        startMonth: value,
-        endMonth: value
-      });
+      setMonthlyCollectionMonth(value);
     else
       setDateRange(getMonthDateRange(value));
   }
@@ -388,10 +392,10 @@ ids: string[] } | null>(null);
       <ListHeader
         className={styles.header}
         actionsClassName={styles['header-actions']}
-        menu={banking ? '통장 관리' : '입금 관리'}
+        menu={view === 'matching' ? (banking ? '통장 관리' : '입금 관리') : undefined}
         title={view === 'matching' ? '입금 확인·매칭' : '월별 수납 현황'}
         titleId={'payment-title'}
-        description={view === 'matching' ? '명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.' : '전월 이월액, 당월 부과액, 당월 수납액, 미수금 잔액을 월별로 확인합니다.'}
+        description={view === 'matching' ? '명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.' : undefined}
         actions={view === 'matching' ? (
           <>
             {ledger.payments.some((payment) => payment.source === 'BANK_IMPORT' && payment.status === 'PENDING' && payment.unitId) && (
@@ -436,11 +440,13 @@ ids: string[] } | null>(null);
           </>
         ) : undefined}
       />
-      <p
-        className={styles.notice}
-      >
-        {tab === 'OTHER' ? '세대 외 입금을 항목별로 관리합니다. 세대 관리비 납부액과 선입금에는 포함되지 않습니다.' : '명단의 이름·세대와 일치하는 입금은 자동 확정하며, 세대별 누적 입금액과 선입금을 관리합니다.'}
-      </p>
+      {view === 'matching' && (
+        <p
+          className={styles.notice}
+        >
+          {tab === 'OTHER' ? '세대 외 입금을 항목별로 관리합니다. 세대 관리비 납부액과 선입금에는 포함되지 않습니다.' : '명단의 이름·세대와 일치하는 입금은 자동 확정하며, 세대별 누적 입금액과 선입금을 관리합니다.'}
+        </p>
+      )}
       {view === 'monthly' ? (
         <MonthlyCollection
           key={`${range.startMonth}:${range.endMonth}`}
@@ -456,8 +462,8 @@ ids: string[] } | null>(null);
             ids: []
           })}
           propertyId={propertyId}
-          range={range}
-          onRangeChange={setRange}
+          month={selectedMonth}
+          onMonthChange={setMonthlyCollectionMonth}
           detailPath={banking ? `/manage/${propertyId}/banking/monthly` : undefined}
         />
       ) : (
@@ -542,7 +548,7 @@ ids: string[] } | null>(null);
               >
                 <DateRangePicker
                   label={'조회 기간'}
-                  referenceDate={ledger.asOf}
+                  labelHidden
                   value={dateRange}
                   onChange={(value) => {
                     setDateRange(value);

@@ -12,6 +12,7 @@ import type { BankingTransaction } from '../../../../api/bankingApiTypes';
 import { getExpenseAmount } from '../../../../model/expenseAllocation';
 import styles from './bankingTransactionResults.module.css';
 type Props = Pick<ReturnType<typeof useBankingWorkspace>['results'],
+ | 'transactionBalances'
  | 'preview'
  | 'view'
  | 'visible'
@@ -82,6 +83,7 @@ export function BankingTransactionTable({
   transferRows,
   expenseDraft,
   data,
+  transactionBalances,
   showExpense,
   expenseBuildingIds,
   processingContent
@@ -107,7 +109,7 @@ export function BankingTransactionTable({
 
   return (
     <DataTable
-      label={preview ? '업로드 거래 미리보기' : view === 'expenses' ? '지출 내역' : '통장 거래'}
+      label={preview ? '업로드 거래 미리보기' : view === 'expenses' ? '지출 내역' : '통장 거래 내역'}
       rows={visible}
       getRowKey={(row) => row.id}
       emptyState={(
@@ -118,7 +120,7 @@ export function BankingTransactionTable({
           description={showNoResults ? '조회 기간이나 검색·필터 조건을 변경해주세요.' : '거래를 등록하면 이곳에서 확인할 수 있어요.'}
         />
       )}
-      minWidth={view === 'expenses' ? 340 : 800}
+      minWidth={view === 'expenses' ? 480 : 920}
 
       onRowClick={openRow}
       columns={([
@@ -239,7 +241,27 @@ export function BankingTransactionTable({
           key: 'expense-amount',
           header: '지출액',
           render: (row: BankingTransaction) => formatWon(getExpenseAmount(row, expenseBuildingIds).toString())
-        } satisfies DataTableColumn<BankingTransaction>] : [{
+        } satisfies DataTableColumn<BankingTransaction>] : []),
+        {
+          key: 'balance',
+          header: preview ? '잔액' : '거래 후 잔액',
+          render: (row: BankingTransaction) => {
+            const balance = transactionBalances.get(row.id);
+            if (!balance)
+              return '—';
+            const label = balance.fromBank ? '은행 원본 거래 후 잔액' : '통장 장부에서 계산한 잔액';
+
+            return (
+              <span
+                className={styles['transaction-date']}
+                title={preview ? '선택 거래를 반영한 예상 잔액' : label}
+              >
+                {formatWon(balance.amount)}
+              </span>
+            );
+          }
+        },
+        ...(view !== 'expenses' ? [{
           key: 'connection',
           header: '처리 내용',
           render: (row: BankingTransaction) => {
@@ -271,7 +293,7 @@ export function BankingTransactionTable({
               {preview ? '미리보기' : ['CONFIRMED', 'LINKED', 'TRANSFER'].includes(row.status) ? '처리 완료' : row.status === 'ON_HOLD' ? '보류' : row.status === 'CANCELED' ? '취소' : '확인 필요'}
             </span>
           )
-        }])
+        }] : [])
       ] satisfies DataTableColumn<BankingTransaction>[]).map((column) => ({
         ...column,
         align: 'center' as const

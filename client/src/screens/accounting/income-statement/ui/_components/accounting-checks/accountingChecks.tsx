@@ -127,23 +127,15 @@ recovered?: boolean }[] = [
     path: `/banking/receipts/${value.id}`,
     pending: false
   })),
-  ...(data.households ?? []).flatMap((value) => [{
+  ...(data.households ?? []).filter((value) => BigInt(value.receivable) !== BigInt(0)).map((value) => ({
     id: `receivable:${value.unitId}`,
     name: `102 미수금 · ${value.label}`,
     context: `${data.range.endMonth} 월말 잔액`,
     amount: value.receivable,
-    status: '미납 자동 연결',
+    status: BigInt(value.receivable) < BigInt(0) ? '과납 자동 연결' : '미납 자동 연결',
     path: value.path,
     pending: false
-  }, {
-    id: `advance:${value.unitId}`,
-    name: `201 선수금 · ${value.label}`,
-    context: `${data.range.endMonth} 월말 잔액`,
-    amount: value.advance,
-    status: '선입금 자동 연결',
-    path: value.path,
-    pending: false
-  }].filter((row) => BigInt(row.amount) > BigInt(0))),
+  })),
   ...(data.receivables ?? []).filter((value) => value.date.slice(0, 7) >= data.range.startMonth
       && value.date.slice(0, 7) <= data.range.endMonth).map((value) => ({
     id: `receivable:${value.id}`,

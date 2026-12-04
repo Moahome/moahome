@@ -17,13 +17,13 @@ import {
   Dropdown,
   Input
 } from '@/shared/ui/form-controls';
-import { MonthRangePicker } from '@/shared/ui/month-range-picker';
+import { MonthPicker } from '@/shared/ui/month-picker';
 import {
-  formatMonthRange,
   getMonthRangeQuery,
-  type MonthRange
+  setMonthRangeQuery
 } from '@/shared/lib/month-range';
 import { Pagination } from '@/shared/ui/pagination';
+import { ListFilterCard } from '@/shared/ui/list-filter-card';
 import { ServiceIcon } from '@/shared/ui/service-icon';
 import { SummaryCard } from '@/shared/ui/summary-card';
 import { InfoTooltip } from '@/shared/ui/info-tooltip';
@@ -57,8 +57,8 @@ import styles from './monthlyCollection.module.css';
 /** 월별 실제 입금 합계와 청구의 이월·충당·미수를 함께 표시하되 두 기준의 금액을 섞지 않습니다. */
 export function MonthlyCollection({
   propertyId,
-  range,
-  onRangeChange,
+  month,
+  onMonthChange,
   detailPath,
   filters,
   onFiltersChange,
@@ -67,8 +67,8 @@ export function MonthlyCollection({
   onToggleSelection
 }: {
   propertyId: string;
-  range: MonthRange;
-  onRangeChange: (range: MonthRange) => void;
+  month: string;
+  onMonthChange: (month: string) => void;
   detailPath?: string;
   filters: MonthlyCollectionFilters;
   onFiltersChange: (filters: MonthlyCollectionFilters) => void;
@@ -87,6 +87,10 @@ export function MonthlyCollection({
     status,
     building
   } = filters;
+  const range = {
+    startMonth: month,
+    endMonth: month
+  };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<{ unitId: string;
@@ -95,15 +99,13 @@ month: string } | null>(() => {
 
   return unitId ? {
     unitId,
-    month: range.endMonth
+    month
   } : null;
 });
   const buildingOptions = getPreviewBuildingOptions(ledger);
   const hasBuildings = buildingOptions.length > 0;
-  const multipleMonths = range.startMonth !== range.endMonth;
   const rows = getMonthlyRangeRows(ledger, range);
   const income = getMonthlyRangeIncome(ledger, range);
-  // 여러 달에서는 세대·월별 상태를 세므로 같은 세대라도 월이 다르면 별도 행으로 표시합니다.
   const matches = filterMonthlyPreviewRows(rows, {
     ...filters,
     status: '전체'
@@ -131,12 +133,6 @@ month: string } | null>(() => {
 
   // 선입금 잔액은 당월까지의 청구를 이미 충당한 결과이므로 발생액을 다시 차감하지 않습니다.
   const columns: DataTableColumn<(typeof rows)[number]>[] = [
-    ...(multipleMonths ? [{
-      key: 'month',
-      header: '부과 월',
-      width: 115,
-      render: (row: (typeof rows)[number]) => row.month
-    }] : []),
     {
       key: 'unit',
       header: '세대',
@@ -211,7 +207,7 @@ month: string } | null>(() => {
 
   ];
   const amountColumns = status === '선입금'
-    ? columns.filter((column) => ['month', 'unit', 'representative', 'prepaid', 'status', 'date'].includes(column.key))
+    ? columns.filter((column) => ['unit', 'representative', 'prepaid', 'status', 'date'].includes(column.key))
     : columns;
   const visibleColumns: typeof columns = selecting ? [{
     key: 'selection',
@@ -220,7 +216,7 @@ month: string } | null>(() => {
       <input
         className={styles['selection-checkbox']}
         type={'checkbox'}
-        aria-label={multipleMonths ? '현재 페이지 월별 내역 전체 선택' : '현재 페이지 세대 전체 선택'}
+        aria-label={'현재 페이지 세대 전체 선택'}
         checked={visible.length > 0 && visibleSelectedCount === visible.length}
         ref={(element) => {
           if (element)
@@ -242,14 +238,14 @@ month: string } | null>(() => {
       <input
         className={styles['selection-checkbox']}
         type={'checkbox'}
-        aria-label={`${multipleMonths ? `${row.month} ` : ''}${row.unitLabel} 선택`}
+        aria-label={`${row.unitLabel} 선택`}
         checked={checkedIds.has(getMonthlyRowKey(row))}
         onChange={() => toggleSelection(getMonthlyRowKey(row))}
       />
     )
   }, ...amountColumns] : amountColumns;
 
-  /** 페이지를 넘겨도 선택한 월·세대 행을 유지하며 다른 월의 같은 세대는 독립적으로 선택합니다. */
+  /** 페이지를 넘겨도 조회 월에서 선택한 세대를 유지합니다. */
   function toggleSelection(rowKey: string) {
     const next = new Set(selectedRowKeys);
     if (next.has(rowKey))
@@ -260,9 +256,11 @@ month: string } | null>(() => {
   }
 
   /** PC에서는 중앙 모달로, 모바일에서는 독립된 세대별 수납 상세 주소로 이동합니다. */
-  function openDetail(unitId: string, month: string) {
+  function openDetail(unitId: string) {
     if (window.matchMedia('(max-width: 767px)').matches) {
       const period = getMonthRangeQuery(searchParams);
+      if (period.has('startMonth'))
+        setMonthRangeQuery(period, range);
       router.push(`${detailPath ?? `/manage/${propertyId}/payments/monthly`}/${month}/${encodeURIComponent(unitId)}${period.size ? `?${period}` : ''}`);
 
       return;
@@ -281,14 +279,14 @@ month: string } | null>(() => {
         className={styles.kpis}
       >
         {[
-          [multipleMonths ? '시작 월 이월액' : '전월 이월액', 'carry', 'teal',
-            `${multipleMonths ? '조회 시작 월의 전월 말' : '전월 말'} 미납 잔액에서 선입금 잔액을 뺀 금액입니다. 음수는 선입금이 더 많이 남아 있다는 뜻입니다.`, multipleMonths ? '시작 이월액' : '전월 이월액'],
-          [multipleMonths ? '기간 관리비 발생액' : '당월 관리비 발생액', 'billed', 'primary',
-            `${multipleMonths ? '조회 기간에' : '이번 달에'} 새로 부과한 관리비 청구액의 합계입니다. ${multipleMonths ? '시작 월' : '전월'} 이월액은 포함하지 않습니다.`, '관리비 발생액'],
-          [multipleMonths ? '기간 청구 납부반영액' : '당월 청구 납부반영액', 'applied', 'success',
-            `${multipleMonths ? '조회 기간 각 월의 청구액에 납부로 반영된 금액의 합계입니다.' : '이번 달 청구액에 납부로 반영된 금액입니다.'} 이전 선입금으로 충당한 금액도 포함하며, ${multipleMonths ? '같은 기간' : '이번 달'} 실제 입금액과는 다를 수 있습니다.`, '납부 반영액'],
-          [multipleMonths ? '기간 청구 미수금' : '당월 청구 미수금', 'balance', 'danger',
-            multipleMonths ? '조회 기간 각 월의 신규 청구액 중 해당 월말에 납부 반영되지 않은 금액의 합계입니다. 조회 시작 월 이전의 미납은 포함하지 않습니다.' : '이번 달 청구액 중 아직 납부 반영되지 않은 금액입니다. 이전 달 미납은 포함하지 않습니다.', '청구 미수금']
+          ['전월 이월액', 'carry', 'teal',
+            '전월 말 미납 잔액에서 선입금 잔액을 뺀 금액입니다. 음수는 선입금이 더 많이 남아 있다는 뜻입니다.', '전월 이월액'],
+          ['당월 관리비 발생액', 'billed', 'primary',
+            '이번 달에 새로 부과한 관리비 청구액의 합계입니다. 전월 이월액은 포함하지 않습니다.', '관리비 발생액'],
+          ['당월 청구 납부반영액', 'applied', 'success',
+            '이번 달 청구액에 납부로 반영된 금액입니다. 이전 선입금으로 충당한 금액도 포함하며, 이번 달 실제 입금액과는 다를 수 있습니다.', '납부 반영액'],
+          ['당월 청구 미수금', 'balance', 'danger',
+            '이번 달 청구액 중 아직 납부 반영되지 않은 금액입니다. 이전 달 미납은 포함하지 않습니다.', '청구 미수금']
         ].map(([label, key, tone, help, shortLabel]) => {
           const value = summaryValue(key);
           const negative = value !== null && value < BigInt(0);
@@ -325,56 +323,107 @@ month: string } | null>(() => {
         })}
       </div>
       <section
-        className={styles['income-summary']}
+        className={styles['income-kpis']}
         aria-label={'월별 실제 입금 합계'}
       >
-        <h2>
-          실제 입금 합계
-        </h2>
-        <p>
-          {formatMonthRange(range)}
-          {' '}
-          {hasBuildings ? '동안 실제 받은 전체 동의 입금입니다. 일부납부·선입금을 포함하며, 아래 세대 검색·동 필터와 관계없이 표시합니다.' : '동안 실제 받은 관리대상 전체의 입금입니다. 일부납부·선입금을 포함하며, 아래 세대 검색과 관계없이 표시합니다.'}
-        </p>
-        <div
-          className={styles['income-kpis']}
-        >
-          {[
-            {
-              label: multipleMonths ? '기간 세대 입금액' : '당월 세대 입금액',
-              value: income.household,
-              tone: 'success' as const
-            },
-            {
-              label: multipleMonths ? '기간 기타 입금액' : '당월 기타 입금액',
-              value: income.other,
-              tone: 'neutral' as const
-            },
-            {
-              label: multipleMonths ? '기간 전체 입금액' : '당월 전체 입금액',
-              value: income.total,
-              tone: 'primary' as const
-            }
-          ].map((item) => (
-            <SummaryCard
-              key={item.label}
-              density={'compact'}
-              label={item.label}
-              value={formatInteger(item.value)}
-              unit={'원'}
-              tone={item.tone}
-              icon={(
-                <ServiceIcon
-                  name={'coins'}
-                />
-              )}
-            />
-          ))}
-        </div>
-        <p>
-          {`기타 입금 ${income.otherCount}건 · 전체 입금액 = 세대 입금액 + 기타 입금액`}
-        </p>
+        {[
+          {
+            label: '당월 세대 입금액',
+            value: income.household,
+            tone: 'success' as const
+          },
+          {
+            label: '당월 기타 입금액',
+            value: income.other,
+            tone: 'neutral' as const
+          },
+          {
+            label: '당월 전체 입금액',
+            value: income.total,
+            tone: 'primary' as const
+          }
+        ].map((item) => (
+          <SummaryCard
+            key={item.label}
+            density={'compact'}
+            label={item.label}
+            value={formatInteger(item.value)}
+            unit={'원'}
+            tone={item.tone}
+            icon={(
+              <ServiceIcon
+                name={'coins'}
+              />
+            )}
+          />
+        ))}
       </section>
+      <ListFilterCard
+        label={'수납 조회 조건'}
+        period={(
+          <MonthPicker
+            label={'조회 월'}
+            navigation
+            latestMonth={ledger.asOf.slice(0, 7)}
+            labelHidden
+            value={month}
+            onChange={(value) => {
+              setSelected(null);
+              onMonthChange(value);
+              setPage(1);
+            }}
+          />
+        )}
+        scope={hasBuildings && (
+          <BuildingFilter
+            aria-label={'수납 현황 동 필터'}
+            value={building}
+            buildings={buildingOptions}
+            onChange={(value) => {
+              onFiltersChange({
+                ...filters,
+                building: value
+              });
+              setSelected(null);
+              setPage(1);
+            }}
+          />
+        )}
+        search={(
+          <Input
+            aria-label={'수납 현황 세대 검색'}
+            placeholder={hasBuildings ? '이름, 동·호수로 검색하세요' : '이름, 호수로 검색하세요'}
+            leadingIcon={(
+              <ServiceIcon
+                name={'search'}
+              />
+            )}
+            value={query}
+            onChange={(event) => {
+              onFiltersChange({
+                ...filters,
+                query: event.target.value
+              });
+              setPage(1);
+            }}
+          />
+        )}
+        pageSize={(
+          <Dropdown
+            aria-label={'수납 현황 표시 개수'}
+            required
+            value={String(pageSize)}
+            options={[10, 20, 50].map((size) => ({
+              value: String(size),
+              label: `${size}개씩 보기`
+            }))}
+            onChange={(value) => {
+              setPageSize(Number(value));
+              setPage(1);
+            }}
+          />
+        )}
+      />
       <div
         className={styles.workspace}
       >
@@ -403,77 +452,18 @@ month: string } | null>(() => {
             }}
           />
           <div
-            className={styles.filters}
-            data-has-buildings={hasBuildings}
-          >
-            <MonthRangePicker
-              label={'조회 기간'}
-              referenceMonth={ledger.asOf.slice(0, 7)}
-              labelHidden
-              value={range}
-              onChange={(value) => {
-                setSelected(null);
-                onRangeChange(value);
-                setPage(1);
-              }}
-            />
-            <Input
-              aria-label={'수납 현황 세대 검색'}
-              placeholder={hasBuildings ? '이름, 동·호수로 검색하세요' : '이름, 호수로 검색하세요'}
-              leadingIcon={(
-                <ServiceIcon
-                  name={'search'}
-                />
-              )}
-              value={query}
-              onChange={(event) => {
-                onFiltersChange({
-                  ...filters,
-                  query: event.target.value
-                });
-                setPage(1);
-              }}
-            />
-            <BuildingFilter
-              aria-label={'수납 현황 동 필터'}
-              value={building}
-              buildings={buildingOptions}
-              onChange={(value) => {
-                onFiltersChange({
-                  ...filters,
-                  building: value
-                });
-                setSelected(null);
-                setPage(1);
-              }}
-            />
-            <Dropdown
-              aria-label={'수납 현황 표시 개수'}
-              required
-              value={String(pageSize)}
-              options={[10, 20, 50].map((size) => ({
-                value: String(size),
-                label: `${size}개씩 보기`
-              }))}
-              onChange={(value) => {
-                setPageSize(Number(value));
-                setPage(1);
-              }}
-            />
-          </div>
-          <div
             className={styles['edit-heading']}
           >
             <span
               role={selecting ? 'status' : undefined}
             >
-              {selecting ? `${checkedIds.size}${multipleMonths ? '건' : '세대'} 선택` : `총 ${filtered.length}${multipleMonths ? '건 (세대·월)' : '세대'}`}
+              {selecting ? `${checkedIds.size}세대 선택` : `총 ${filtered.length}세대`}
             </span>
             <div
               className={styles['table-actions']}
             >
               <MonthlyExportButton
-                month={range.endMonth}
+                month={month}
                 range={range}
                 filters={filters}
                 selectedRowKeys={selectedRowKeys}
@@ -493,11 +483,11 @@ month: string } | null>(() => {
             label={'세대별 월별 수납 현황'}
             rows={visible}
             getRowKey={getMonthlyRowKey}
-            onRowClick={(row) => selecting ? toggleSelection(getMonthlyRowKey(row)) : openDetail(row.unitId, row.month)}
+            onRowClick={(row) => selecting ? toggleSelection(getMonthlyRowKey(row)) : openDetail(row.unitId)}
             minWidth={status === '선입금' ? 720 : 1100}
             emptyState={(
               <StateMessage
-                variant={Boolean(query.trim() || building || status !== '전체' || range.startMonth !== ledger.asOf.slice(0, 7) || range.endMonth !== ledger.asOf.slice(0, 7)) ? 'no-results' : 'empty-data'}
+                variant={Boolean(query.trim() || building || status !== '전체' || month !== ledger.asOf.slice(0, 7)) ? 'no-results' : 'empty-data'}
                 layout={'inline'}
                 title={'조건에 맞는 세대가 없습니다.'}
               />
@@ -509,7 +499,7 @@ month: string } | null>(() => {
           >
             <Pagination
               label={'월별 수납 현황 페이지'}
-              unit={multipleMonths ? '건' : '세대'}
+              unit={'세대'}
               total={filtered.length}
               page={currentPage}
               pageCount={pageCount}
@@ -520,7 +510,6 @@ month: string } | null>(() => {
           <p
             className={styles.footer}
           >
-            {multipleMonths && '각 행은 해당 월의 수납 현황입니다. 잔액은 월별로 합산하지 않으며 요약은 시작 월 이월액·종료 월 미수금을 표시합니다. 편집에서는 월별 행을 개별 선택합니다. '}
             선입금 탭은 조회월 말에 잔액이 남은 세대이며, 당월 부과가 없는 세대와 기존 인계 선납도 포함합니다. 미수금은 양수 청구의 충당액으로 계산하며 0원·음수 부과는 정산 확인 대상입니다.
           </p>
         </section>

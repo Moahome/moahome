@@ -8,7 +8,8 @@ import {
   useRef,
   useState,
   type ComponentPropsWithRef,
-  type KeyboardEvent
+  type KeyboardEvent,
+  type ReactNode
 } from 'react';
 import type { Option } from '@/shared/lib/options';
 import { Button } from '@/shared/ui/button';
@@ -27,6 +28,7 @@ interface DropdownBaseProps extends Omit<ComponentPropsWithRef<'button'>, 'child
   placeholder?: string;
   required?: boolean;
   clearable?: boolean;
+  leadingIcon?: ReactNode;
 }
 
 export type DropdownProps = DropdownBaseProps & ({
@@ -74,6 +76,7 @@ export function Dropdown({
   error,
   fieldClassName,
   className,
+  leadingIcon,
   options,
   placeholder = '선택해주세요',
   value,
@@ -349,6 +352,14 @@ export function Dropdown({
             setIsOpen(false);
         }}
       >
+        {leadingIcon && (
+          <span
+            className={styles['leading-icon']}
+            aria-hidden={'true'}
+          >
+            {leadingIcon}
+          </span>
+        )}
         <span
           className={styles.value}
         >

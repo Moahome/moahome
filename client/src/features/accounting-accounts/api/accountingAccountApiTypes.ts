@@ -41,3 +41,17 @@ export interface AccountingAccountChange {
   deletedAt: string | null;
   changedAt: string;
 }
+
+export interface ReviewAccountingExpenseRequest {
+  accountId: string;
+  recognitionMonth?: string;
+  expectedRevision: number;
+  reason?: string;
+  counterpartPaymentId?: string;
+}
+
+export interface ExpenseReviewOptions {
+  revision: number;
+  currentCode: string | null;
+  accounts: { id: string; code: string; name: string }[];
+}

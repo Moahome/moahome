@@ -153,7 +153,8 @@ test('한 장 PDF의 그리기 실패도 공통 그림과 같은 페이지 재�
   await expect(preview.getByText(/^A4 가로 ·/)).toBeVisible();
 });
 
-for (const width of [1440, 390, 320]) {
+// PC 모달과 모바일 페이지는 유지하고 같은 모바일 배치의 중간 폭 반복은 제외합니다.
+for (const width of [1440, 320]) {
   test(`다운로드 미리보기 ${width}px는 형식 선택·오류 그림·저장 버튼이 넘치지 않는다`, async ({ page }) => {
     await page.setViewportSize({
       width,

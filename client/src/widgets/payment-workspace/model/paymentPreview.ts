@@ -10,10 +10,49 @@ import type {
   PreviewPayment
 } from './paymentPreviewTypes';
 
+/** 은행 원본과 중복되지 않는 수동 입금과 취소 이력을 통장 거래 형태로 변환합니다. */
+export function getBankingReceiptRows(ledger: PreviewLedger) {
+  return ledger.payments.filter((payment) => (payment.source === 'MANUAL' && !payment.bankTransactionId) || payment.status === 'CANCELED').map((payment) => ({
+    id: `receipt:${payment.id}`,
+    source: payment.source,
+    deletable: payment.source === 'MANUAL' && !payment.bankTransactionId,
+    accountId: payment.accountId,
+    date: payment.date,
+    time: null,
+    payer: payment.payer,
+    memo: null,
+    amount: payment.amount,
+    balance: null,
+    direction: 'INCOME' as const,
+    ruleKey: '',
+    paymentId: payment.id,
+    status: payment.status === 'OPENING' ? 'CONFIRMED' : payment.status,
+    unitId: payment.unitId,
+    unitLabel: payment.receiptType === 'OTHER' ? payment.incomeCategory ?? '' : ledger.units.find((unit) => unit.id === payment.unitId)?.label ?? '',
+    expense: null,
+    incomeAllocation: payment.incomeAllocation,
+    receiptType: payment.receiptType ?? 'HOUSEHOLD'
+  }));
+}
+
 /** 최근 입금과 전체 내역에 같은 세대·확정 상태·조회월 말 기준을 적용하며 취소·미확정 입금은 제외합니다. */
 export function getConfirmedUnitReceipts(ledger: PreviewLedger, unitId: string, month: string): PreviewPayment[] {
   return ledger.payments.filter((payment) => payment.unitId === unitId && ['CONFIRMED', 'OPENING'].includes(payment.status) && payment.date <= getPreviewDueDate(month))
     .sort((left, right) => right.date.localeCompare(left.date));
+}
+
+/** 전체 입금 화면·다운로드에서 같은 연도와 입금자·날짜·금액 검색을 적용합니다. */
+export function filterUnitReceipts(receipts: readonly PreviewPayment[], year: string, query = ''): PreviewPayment[] {
+  // 금액의 쉼표와 대소문자를 구분하지 않고 여러 검색어는 모두 포함한 내역만 찾습니다.
+  const terms = query.replaceAll(',', '').trim().toLocaleLowerCase('ko-KR').split(/\s+/).filter(Boolean);
+
+  return receipts.filter((payment) => {
+    if (year !== 'ALL' && !payment.date.startsWith(`${year}-`))
+      return false;
+    const text = `${payment.payer} ${payment.date} ${payment.amount}`.replaceAll(',', '').toLocaleLowerCase('ko-KR');
+
+    return terms.every((term) => text.includes(term));
+  });
 }
 
 /** 월별 표와 엑셀에서 같은 검색·동·납부 상태를 적용하고 페이지 구분은 호출 화면에 맡깁니다. */
@@ -102,8 +141,11 @@ export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): Mon
     // 당월에 시작한 인계 선납을 전월 말 잔액에 섞지 않고 실제 기준 날짜로 월 경계를 나눕니다.
     const previousCredit = credits.filter((credit) => credit.date < start)
       .reduce((sum, credit) => sum + BigInt(credit.amount), BigInt(0));
-    const previousReceived = payments.filter((payment) => payment.date < start).reduce((sum, payment) => sum + BigInt(payment.amount), previousCredit);
-    const received = payments.reduce((sum, payment) => sum + BigInt(payment.amount), openingCredit);
+    const refunds = (ledger.refunds ?? []).filter((r) => r.unitId === unit.id && r.date <= end);
+    const refunded = refunds.reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
+    const previousRefunded = refunds.filter((r) => r.date < start).reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
+    const previousReceived = payments.filter((payment) => payment.date < start).reduce((sum, payment) => sum + BigInt(payment.amount), previousCredit) - previousRefunded;
+    const received = payments.reduce((sum, payment) => sum + BigInt(payment.amount), openingCredit) - refunded;
     // 전월 말 선입금도 숨기지 않고 음수 이월로 표시합니다. 실제 청구 충당액은 양수 미수와 분리합니다.
     const carry = oldCharges - previousReceived;
     const receivableCarry = carry > BigInt(0) ? carry : BigInt(0);
@@ -188,11 +230,14 @@ export function getCumulativePreviewBalance(ledger: PreviewLedger, unitId: strin
     .reduce((sum, payment) => sum + BigInt(payment.amount), BigInt(0));
   const openingCredit = (ledger.openingCredits ?? []).filter((credit) => credit.unitId === unitId && credit.date <= ledger.asOf)
     .reduce((sum, credit) => sum + BigInt(credit.amount), BigInt(0));
-  const after = received + openingCredit + BigInt(extraAmount);
+  const refunded = (ledger.refunds ?? []).filter((r) => r.unitId === unitId && r.date <= ledger.asOf)
+    .reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
+  const after = received + openingCredit - refunded + BigInt(extraAmount);
 
   return {
     billed,
     received,
+    refunded,
     openingCredit,
     balance: billed > after ? billed - after : BigInt(0),
     prepaid: after > billed ? after - billed : BigInt(0)
@@ -532,5 +577,20 @@ export function importPreviewPayments(ledger: PreviewLedger, payments: PreviewPa
   return {
     ...ledger,
     payments: [...incoming, ...ledger.payments]
+  };
+}
+
+/** 원입금의 현재 충당·활성 환급을 함께 차감해 같은 돈을 두 번 반환 가능한 것으로 표시하지 않습니다. */
+export function getReceiptRefundBalance(ledger: PreviewLedger, paymentId: string) {
+  const payment = ledger.payments.find((p) => p.id === paymentId);
+  const refunds = (ledger.refunds ?? []).filter((r) => r.paymentId === paymentId);
+  const returned = refunds.reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
+  const used = payment?.allocations.reduce((sum, a) => sum + BigInt(a.amount), BigInt(0)) ?? BigInt(0);
+  const remaining = BigInt(payment?.amount ?? '0') - used - returned;
+
+  return {
+    refunds,
+    returned,
+    available: remaining > BigInt(0) ? remaining : BigInt(0)
   };
 }

@@ -90,6 +90,7 @@ import com.moahome.server.common.error.BusinessException;
 import com.moahome.server.payment.service.CumulativePaymentService;
 import com.moahome.server.payment.service.PayerMatchService;
 import com.moahome.server.payment.service.PaymentService;
+import com.moahome.server.payment.service.PaymentRefundService;
 import com.moahome.server.property.dto.PropertyRegistrationRequest;
 import com.moahome.server.property.dto.PropertyRegistrationRequest.UnitInput;
 import com.moahome.server.property.dto.RegistrationOpeningInput;
@@ -117,7 +118,7 @@ import static org.assertj.core.api.Assertions.*;
         IncomeAllocationService.class,
         BankAccountService.class,
         BankingBalanceService.class,
-        BankingService.class,
+        BankingService.class, PaymentRefundService.class,
         BankTransferPostingService.class,
         ExpenseService.class,
         ExpenseAccountService.class, AccountingTransferService.class, AccountingWriteService.class, IncomeStatementService.class, BillingIncomeSourceService.class,
@@ -150,6 +151,8 @@ class PaymentPersistenceTest {
 	AccountLedgerService accountLedger;
 	@Autowired
 	PaymentService service;
+	@Autowired
+	PaymentRefundService paymentRefunds;
 
 	@Autowired
 	BankAccountService bankAccountSettings;
@@ -220,6 +223,233 @@ class PaymentPersistenceTest {
 		r.add("spring.datasource.url", POSTGRES::jdbcUrl);
 		r.add("spring.datasource.username", POSTGRES::username);
 		r.add("spring.datasource.password", () -> "");
+	}
+
+	/** 매칭 조회만으로 차감하지 않고 환급 분류 확정 후 실제 출금 원본으로 자동 반제합니다. */
+	@Test
+	void automaticRefundMatchesExactUnusedNameAndAmountOnlyAfterClassification() {
+		UUID source = refundSource();
+		var match = paymentRefunds.match(user, property,
+			new PaymentRefundRequests.Match(LocalDate.of(2026, 10, 15), "50000", "김 대 표"));
+		assertThat(match.status()).isEqualTo("MATCHED");
+		assertThat(match.candidate().paymentId()).isEqualTo(source);
+		assertThat(count("payment_refunds")).isZero();
+		UUID outgoing = refundOutgoing("50000", "김 대 표");
+		var request = new PaymentRefundRequests.Create(UUID.randomUUID(), outgoing, source);
+		var saved = paymentRefunds.confirmAutomatic(user, property, request);
+		assertThat(paymentRefunds.confirmAutomatic(user, property, request)).isEqualTo(saved);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+		assertThat(count("expenses")).isZero();
+		paymentRefunds.cancel(user, property, saved.id());
+		assertThat(paymentRefunds.confirmAutomatic(user, property, request).status()).isEqualTo("CANCELED");
+	}
+
+	@Test
+	void automaticRefundDoesNotGuessWrongNamesAmountsOrLaterReceipts() {
+		UUID source = refundSource();
+		LocalDate date = LocalDate.of(2026, 10, 15);
+		assertThat(paymentRefunds.match(user, property, new PaymentRefundRequests.Match(date, "50000", "다른이름")).status())
+			.isEqualTo("NO_MATCH");
+		assertThat(paymentRefunds.match(user, property, new PaymentRefundRequests.Match(date, "49000", "김대표")).status())
+			.isEqualTo("AMOUNT_MISMATCH");
+		assertThat(paymentRefunds.match(user, property, new PaymentRefundRequests.Match(date.minusDays(3), "50000", "김대표")).status())
+			.isEqualTo("NO_MATCH");
+		UUID outgoing = refundOutgoing("50000", "다른이름");
+		assertThatThrownBy(() -> paymentRefunds.confirmAutomatic(user, property,
+			new PaymentRefundRequests.Create(UUID.randomUUID(), outgoing, source))).isInstanceOf(BusinessException.class);
+		assertThat(count("payment_refunds")).isZero();
+	}
+
+	@Test
+	void automaticRefundRejectsMultipleReceiptsAndHomonymousHouseholds() {
+		refundSource();
+		service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-14,김대표,50000"));
+		assertThat(paymentRefunds.match(user, property,
+			new PaymentRefundRequests.Match(LocalDate.of(2026, 10, 15), "50000", "김대표")).status()).isEqualTo("AMBIGUOUS");
+		UUID otherReceipt = UUID.randomUUID();
+		service.manual(user, property, new PaymentRequests.Manual(otherReceipt, otherUnit, LocalDate.of(2026, 10, 15),
+			"50000", null, "HOUSEHOLD", "김대표", null, null, null));
+		service.confirm(user, property, otherReceipt, new PaymentRequests.Confirm(otherUnit, null, null));
+		assertThat(paymentRefunds.match(user, property,
+			new PaymentRefundRequests.Match(LocalDate.of(2026, 10, 15), "50000", "김대표")).status()).isEqualTo("AMBIGUOUS");
+	}
+
+	@Test
+	void automaticRefundRechecksBudgetAfterThePreviewInsteadOfTrustingBrowserSelection() {
+		UUID source = refundSource();
+		assertThat(paymentRefunds.match(user, property,
+			new PaymentRefundRequests.Match(LocalDate.of(2026, 10, 15), "50000", "김대표")).status()).isEqualTo("MATCHED");
+		UUID partial = refundOutgoing("20000", "부분반환");
+		paymentRefunds.confirm(user, property, new PaymentRefundRequests.Create(UUID.randomUUID(), partial, source));
+		UUID outgoing = refundOutgoing("50000", "김대표");
+		assertThatThrownBy(() -> paymentRefunds.confirmAutomatic(user, property,
+			new PaymentRefundRequests.Create(UUID.randomUUID(), outgoing, source))).isInstanceOf(BusinessException.class);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+	}
+
+	@Test
+	void automaticRefundUploadPreservesRequestOnReplayAndRollsBackOverlappingRows() {
+		UUID source = refundSource();
+		var file = csv("거래일,적요,출금액,입금액\n2026-10-14,김대표,50000,0\n2026-10-15,김대표,50000,0");
+		var preview = banking.preview(user, property, file);
+		List<BankingRequests.Selection> choices = preview.rows().stream().map(row -> new BankingRequests.Selection(
+			row.id(), null, null, null, null, null, false, null, null, null, null, source, UUID.randomUUID(), true)).toList();
+		long originals = count("bank_transactions");
+		assertThatThrownBy(() -> banking.upload(user, property, file, new BankingRequests.Import(choices)))
+			.isInstanceOf(BusinessException.class);
+		assertThat(count("payment_refunds")).isZero();
+		assertThat(count("bank_transactions")).isEqualTo(originals);
+		var selection = new BankingRequests.Import(List.of(choices.getFirst()));
+		banking.upload(user, property, file, selection);
+		banking.upload(user, property, file, selection);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+		assertThat(count("expenses")).isZero();
+	}
+
+	/** 실수로 보낸 두 번째 입금만 반환하고 원입금·출금과 재시도·취소 이력을 보존합니다. */
+	@Test
+	void refundsUnusedOriginalReceiptWithoutCostAndNeverReusesReturnedMoney() {
+		var source = refundSource();
+		UUID outgoing = refundOutgoing("50000", "반환");
+		UUID requestId = UUID.randomUUID();
+		var request = new PaymentRefundRequests.Create(requestId, outgoing, source);
+		assertThat(paymentRefunds.candidates(user, property, LocalDate.of(2026, 10, 15)))
+			.anyMatch(c -> c.paymentId().equals(source) && c.available().equals("50000"));
+		var saved = paymentRefunds.confirm(user, property, request);
+		assertThat(paymentRefunds.confirm(user, property, request)).isEqualTo(saved);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+		assertThat(count("expenses")).isZero();
+		assertThat(service.workspace(user, property).refunds()).hasSize(1);
+		var row = banking.workspace(user, property).rows().stream().filter(t -> t.id().equals(outgoing)).findFirst().orElseThrow();
+		assertThat(row.status()).isEqualTo("CONFIRMED");
+		assertThat(row.expense().accountCode()).isEqualTo("102");
+		assertThat(row.expense().refundPaymentId()).isEqualTo(source);
+		var statement = incomeStatements.get(user, property, "2026-10", "2026-10", null);
+		assertThat(statement.expenses()).noneMatch(e -> e.id().equals(saved.id()));
+		assertThat(statement.issues()).noneMatch(e -> saved.id().equals(e.expenseId()));
+		assertThatThrownBy(() -> service.cancel(user, property, source, "잘못 선택"))
+			.isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> banking.deleteMany(user, property, new BankingRequests.DeleteMany(List.of(outgoing))))
+			.isInstanceOf(Exception.class);
+		clock.set(Instant.parse("2026-11-01T00:00:00Z"));
+		billing.generate(property, YearMonth.of(2026, 11));
+		assertThat(jdbc.queryForObject("select sum(allocated_amount)::text from payment_allocations where status='ACTIVE'", String.class))
+			.isEqualTo("50000");
+		paymentRefunds.cancel(user, property, requestId);
+		paymentRefunds.cancel(user, property, requestId);
+		assertThat(jdbc.queryForObject("select sum(allocated_amount)::text from payment_allocations where status='ACTIVE'", String.class))
+			.isEqualTo("100000");
+		assertThat(paymentRefunds.confirm(user, property, request).status()).isEqualTo("CANCELED");
+		assertThat(service.workspace(user, property).refunds()).isEmpty();
+	}
+
+	@Test
+	void partialRefundsShareOriginalBudgetAndRejectDifferentRequestBodies() {
+		UUID source = refundSource();
+		UUID first = refundOutgoing("20000", "부분반환1");
+		UUID request = UUID.randomUUID();
+		paymentRefunds.confirm(user, property, new PaymentRefundRequests.Create(request, first, source));
+		assertThat(paymentRefunds.candidates(user, property, LocalDate.of(2026, 10, 15)))
+			.anyMatch(c -> c.paymentId().equals(source) && c.available().equals("30000") && c.refunded().equals("20000"));
+		UUID tooMuch = refundOutgoing("40000", "초과반환");
+		assertThatThrownBy(() -> paymentRefunds.confirm(user, property,
+			new PaymentRefundRequests.Create(UUID.randomUUID(), tooMuch, source))).isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> paymentRefunds.confirm(user, property,
+			new PaymentRefundRequests.Create(request, tooMuch, source))).isInstanceOf(BusinessException.class);
+		UUID remainder = refundOutgoing("30000", "부분반환2");
+		paymentRefunds.confirm(user, property, new PaymentRefundRequests.Create(UUID.randomUUID(), remainder, source));
+		assertThat(count("payment_refunds")).isEqualTo(2);
+		assertThat(paymentRefunds.candidates(user, property, LocalDate.of(2026, 10, 15)))
+			.noneMatch(c -> c.paymentId().equals(source));
+		// 저장소를 직접 호출해도 실제 출금의 다른 비용 분류와 원입금 취소는 DB에서 차단합니다.
+		assertThatThrownBy(() -> jdbc.update("update payments set status='CANCELED' where id=?", source))
+			.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void concurrentRefundsCannotReturnSameUnusedMoneyTwice() throws Exception {
+		UUID source = refundSource();
+		UUID first = refundOutgoing("50000", "동시환급1");
+		UUID second = refundOutgoing("50000", "동시환급2");
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			List<Future<Boolean>> results = new ArrayList<>();
+			for (UUID outgoing : List.of(first, second)) results.add(executor.submit(() -> {
+				start.await();
+				try {
+					paymentRefunds.confirm(user, property, new PaymentRefundRequests.Create(UUID.randomUUID(), outgoing, source));
+					return true;
+				} catch (BusinessException expected) { return false; }
+			}));
+			start.countDown();
+			assertThat(List.of(results.get(0).get(15, TimeUnit.SECONDS), results.get(1).get(15, TimeUnit.SECONDS)))
+				.containsExactlyInAnyOrder(true, false);
+			assertThat(count("payment_refunds")).isEqualTo(1);
+		} finally { executor.shutdownNow(); }
+	}
+
+	@Test
+	void uploadCanClassifyRefundAndReplaySameSelection() {
+		UUID source = refundSource();
+		var file = csv("거래일,적요,출금액,입금액\n2026-10-15,과납반환,50000,0");
+		var preview = banking.preview(user, property, file);
+		UUID request = UUID.randomUUID();
+		var choice = new BankingRequests.Selection(preview.rows().getFirst().id(), null, null, null,
+			null, null, false, null, null, null, null, source, request);
+		var selection = new BankingRequests.Import(List.of(choice));
+		banking.upload(user, property, file, selection);
+		banking.upload(user, property, file, selection);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+		assertThat(count("expenses")).isZero();
+		paymentRefunds.cancel(user, property, request);
+		banking.upload(user, property, file, selection);
+		assertThat(service.workspace(user, property).refunds()).isEmpty();
+	}
+
+	/** 실제 원본이 있는 직전 스키마를 업그레이드해도 금액·충당·원본은 보존하고 DB 자체 예산을 적용합니다. */
+	@Test
+	void paymentRefundMigrationPreservesSourcesAndEnforcesSharedBudget() {
+		UUID source = refundSource();
+		UUID first = refundOutgoing("50000", "이관환급1");
+		UUID second = refundOutgoing("50000", "이관환급2");
+		String schema = "refund_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+		Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "").schemas(schema)
+			.defaultSchema(schema).target("20261130075654").load().migrate();
+		try {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				for (String table : List.of("users", "properties", "buildings", "units", "bank_accounts", "residents",
+					"unit_residents", "fee_templates", "fee_template_items", "billing_periods", "charges", "charge_items",
+					"bank_transactions", "payments", "payment_allocations", "payment_events"))
+					copyPreviousTable(schema, table);
+			});
+			var before = jdbc.queryForList("select * from " + schema + ".payments order by id");
+			Flyway upgraded = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
+				.schemas(schema).defaultSchema(schema).load();
+			assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
+			upgraded.validate();
+			assertThat(jdbc.queryForList("select * from " + schema + ".payments order by id")).isEqualTo(before);
+			String insert = "insert into " + schema + ".payment_refunds "
+				+ "(id,property_id,payment_id,unit_id,building_id,bank_transaction_id,bank_account_id,refund_date,amount,status,created_by,created_at) "
+				+ "select ?,p.property_id,p.id,p.matched_unit_id,p.cash_building_id,b.id,b.bank_account_id,b.transaction_date,b.amount,'ACTIVE',?,now() "
+				+ "from " + schema + ".payments p cross join " + schema + ".bank_transactions b where p.id=? and b.id=?";
+			jdbc.update(insert, UUID.randomUUID(), user, source, first);
+			assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), user, source, second))
+				.isInstanceOf(DataIntegrityViolationException.class);
+			assertThat(jdbc.queryForObject("select count(*) from " + schema + ".payment_refunds", Long.class)).isEqualTo(1);
+		} finally {
+			jdbc.execute("drop schema " + schema + " cascade");
+		}
+	}
+
+	/** 첫 입금은 당월 청구에 충당하고 두 번째 실제 입금의 미사용 잔액을 반환 대상으로 준비합니다. */
+	private UUID refundSource() {
+		var ledger = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000\n2026-10-13,김대표,50000"));
+		return ledger.payments().stream().filter(p -> p.date().equals(LocalDate.of(2026, 10, 13))).findFirst().orElseThrow().id();
+	}
+
+	private UUID refundOutgoing(String amount, String payer) {
+		return importPendingExpense(csv("거래일,적요,출금액,입금액\n2026-10-15," + payer + "," + amount + ",0"), null);
 	}
 
 	@BeforeEach

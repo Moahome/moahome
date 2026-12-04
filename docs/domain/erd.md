@@ -50,7 +50,7 @@
 
 2026-11-20 주민 메시지 발송 설정은 폐기했습니다. 과거 적용된 Migration 이력은 유지하며 `V20261120113624__remove_resident_notification_setting.sql`이 전용 설정 컬럼과 제약을 제거합니다. 현재 주민·연락처·관계 자료는 유지합니다.
 
-관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 상담 연결·주민 차량 요청 구조는 후속 설계이며 채널톡 식별정보로 `property_members` 권한을 대신하지 않습니다. 주민 차량은 아래 [주민 차량 저장](#주민-차량-저장)과 [차량 API](../api/vehicleManagementApi.md)를 따릅니다. 방문 차량의 저장은 아래 [방문 차량 저장](#방문-차량-저장)을 따르며 후속 승인 정책은 [차량 관리 기획](../plans/vehicleManagement.md)을 참조합니다.
+관리자 공지·파일과 주민 링크는 [공지사항 API](../api/noticeApi.md)와 Migration으로 구현했습니다. 같은 건물의 미삭제 공지 모두를 주민 링크에서 조회합니다. 별도 공개 여부 컬럼은 사용하지 않습니다. 이전 개발 Migration에서 추가했던 `resident_published`와 해당 인덱스는 후속 `V20261114045931__remove_notice_publication_setting.sql`로 제거합니다. `notice_assets`의 연결 공지와 현재 본문 참조를 함께 확인해 파일 접근을 제한합니다. 주민 차량은 아래 [주민 차량 저장](#주민-차량-저장)과 [차량 API](../api/vehicleManagementApi.md)를 따릅니다. 방문 차량은 아래 [방문 차량 저장](#방문-차량-저장)을 따릅니다. 주민 신청·승인 저장 구조는 없으며 [차량 관리 범위](domainRules.md#차량-관리-범위)와 구분합니다.
 
 주민 링크의 `notice_access_links`는 다음 필드를 저장합니다. Migration: `V20261114041732__add_resident_notice_access.sql`.
 
@@ -821,7 +821,7 @@ unit_resident_id는 현재 관계의 검증 출처이며 관계의 종료·재�
 
 [도메인 규칙](domainRules.md#5-관리비-부과--청구)과 [관리비 API](../api/billingApi.md)를 따릅니다. `V20261010131153__create_monthly_billing.sql`에서 아래 기간·청구·항목과 기본 설정 버전을 구현했습니다. 해당 Migration에는 취소·재발행·월 마감·수납·회계 연결 컬럼을 추가하지 않았습니다. 세대 삭제의 당월 취소는 후속 `V20261012052031__support_unit_deletion_charge_cancellation.sql`로 CANCELED 상태와 취소 감사 컬럼을 추가합니다.
 
-2026-10-25 [전체·동별 기본 부과와 독립적인 다음 달 임시 부과](domainRules.md#확정-정책-전체동별-부과와-다음-달-한정-변경-2026-10-25)를 `V20261025043039__support_building_and_temporary_billing.sql`로 확장했습니다. 기존 템플릿·항목 ID와 확정 청구는 보존합니다. 기본·임시 각각의 범위와 월별 적용은 [관리비 설정 기획](../plans/billingSettings.md)을 참조합니다.
+2026-10-25 [전체·동별 기본 부과와 독립적인 다음 달 임시 부과](domainRules.md#확정-정책-전체동별-부과와-다음-달-한정-변경-2026-10-25)를 `V20261025043039__support_building_and_temporary_billing.sql`로 확장했습니다. 기존 템플릿·항목 ID와 확정 청구는 보존합니다. 기본·임시 각각의 범위와 월별 적용은 위 도메인 규칙과 [관리비 API](../api/billingApi.md)를 참조합니다.
 
 ## 7.1 billing_periods
 
@@ -1030,6 +1030,8 @@ DB 지연 제약은 실제 수납 배분과 기존 선납 충당의 합계가 �
 기존 동의 별도 신규 인계 기록 부재를 미운영으로 간주하지 않고 최초 Property 운영 설정을 이어받도록 호환해야 합니다. 부과 조회·생성, 수납 기준일 판정과 월별 원장의 기존 Property 전체 전제를 함께 점검합니다. 데이터 보정이 필요해도 기존 금액·날짜·청구·수납·은행 원본을 바꾸지 않습니다. 신규 동의 인계 기준일과 나중에 확인한 보유금 기준일을 각각 기록하고, 각 조회 구간의 적용 여부를 판정할 수 있어야 합니다.
 
 # 8. 수납 / 입금
+
+2026-11-30 사용자 확정: 세대 과납의 회계 조회는 기존 수납·청구·선납 인계 자료를 읽어 102 미수금의 음수 잔액으로 계산합니다. 201에 같은 잔액을 중복 투영하지 않으며 회계 조회는 DB 원본·배분·과목 ID를 수정하지 않습니다. 실제 반환은 아래 별도 환급 기록으로 연결합니다. 기준은 [도메인 규칙](domainRules.md#세대-미수과납의-단일-계정-관리-2026-11-30-사용자-확정)과 [원장 계약](../api/accountLedgerApi.md)을 따릅니다.
 
 ## 8.1 payments
 
@@ -1525,6 +1527,10 @@ Soft Delete 없음.
 
 ---
 
+### 기본 813 계정 명칭 변경 (2026-11-30)
+
+`V20261130075654__rename_miscellaneous_account_to_other_expense.sql`은 기본 `813 잡비`를 `813 기타비`로 변경합니다. 계정 ID·코드·분류·업무 참조는 유지하고 revision·변경 시각과 명칭 이력을 추가합니다. 기존 명칭 이력을 덮어쓰지 않으며 사용자 추가 과목과 이름이 충돌하면 전체 이관을 중단합니다. 별도 환급 계정 신설·환급 처리는 이 변경에 포함하지 않습니다.
+
 ### 202 미지급 발생·지급 연결의 실제 저장 (2026-11-07)
 
 `V20261107082855__add_payable_expenses_and_payment_links.sql`의 신규 저장이며 기존 출금·은행 거래를 복제하지 않습니다. [계약](../api/payableApi.md)의 등록·지급·연결 해제·취소를 지원하고 11.1 이후 정식 전표 설계와 구분합니다.
@@ -1957,16 +1963,15 @@ erDiagram
 
 아래 항목은 관련 기능을 구현할 때 검토한다. 해당 기능을 현재 구현하지 않는다면 선행 조건으로 추가하지 않는다.
 
-1. [주민 안내 서비스](../plans/residentCommunication.md)의 공지 대상·주민 명부 수신 대상·발송 결과·보존 정책을 저장할 구조. 명부 연락처 사용 방향과 발송 권한은 [도메인 규칙](domainRules.md#건물-안내와-주민-메시지의-확정-방향)을 따름
-2. 향후 `user_contacts` 엔티티가 필요한지
-3. [세대 대표 지정과 변경](domainRules.md#확정된-세대-대표-지정과-변경)의 미정 예외 처리. 최초 지정·변경 권한과 삭제·이동 시 명시적 승계는 확정되었으며 별도 퇴거·재입주 흐름은 후속 결정. 엑셀 최초 순서와 오류·중복 제외는 확정 정책 적용. 개별 등록의 동시 대표 지정은 [Server 주민 등록](../../server/docs/residentRegistration.md)의 잠금으로 직렬화
-4. 선입금 자동 충당은 구현했으며 환불·부분 취소·음수 청구 정산은 후속 정책
-5. 연체료 도입 여부 및 계산 규칙
-6. [확정된 계정과목 관리 원칙](domainRules.md#계정과목의-범용-구성과-관리-원칙-2026-11-04-사용자-확정)과 [추가 코드 요구](domainRules.md#계정-코드-체계와-통장-입출금-연결-2026-11-05-사용자-요구)에 따른 명칭·코드 변경 이력·미사용 과목 삭제·기본 과목 제공의 상세 저장 방식. 관리대상별 추가·필수 계정 보호·사용 중지·계정 ID 연결은 확정이며 개별 코드와 기본 계정, 명칭 이력·사용 중지·미사용 삭제는 위 실제 저장을 따름
-7. 동별 계좌와 Property 공용계좌 동시 사용 정책
-8. 마감 후 오류 수정 방식: 재오픈 vs 역분개
-9. 주민 공개 지출 범위와 증빙 공개 수준
-10. 모아홈 내부 발송에 필요한 Notification / Template / Delivery의 역할과 외부 서비스 참조값, 상담·명부 주민 및 차량 요청·방문 자료 연결 구조. 주민 차량 원본 외의 엔티티명과 컬럼은 아직 미확정
+1. 향후 `user_contacts` 엔티티가 필요한지
+2. [세대 대표 지정과 변경](domainRules.md#확정된-세대-대표-지정과-변경)의 미정 예외 처리. 최초 지정·변경 권한과 삭제·이동 시 명시적 승계는 확정되었으며 별도 퇴거·재입주 흐름은 후속 결정. 엑셀 최초 순서와 오류·중복 제외는 확정 정책 적용. 개별 등록의 동시 대표 지정은 [Server 주민 등록](../../server/docs/residentRegistration.md)의 잠금으로 직렬화
+3. 선입금 자동 충당은 구현했으며 환불·부분 취소·음수 청구 정산은 후속 정책
+4. 연체료 도입 여부 및 계산 규칙
+5. [확정된 계정과목 관리 원칙](domainRules.md#계정과목의-범용-구성과-관리-원칙-2026-11-04-사용자-확정)과 [추가 코드 요구](domainRules.md#계정-코드-체계와-통장-입출금-연결-2026-11-05-사용자-요구)에 따른 명칭·코드 변경 이력·미사용 과목 삭제·기본 과목 제공의 상세 저장 방식. 관리대상별 추가·필수 계정 보호·사용 중지·계정 ID 연결은 확정이며 개별 코드와 기본 계정, 명칭 이력·사용 중지·미사용 삭제는 위 실제 저장을 따름
+6. 동별 계좌와 Property 공용계좌 동시 사용 정책
+7. 마감 후 오류 수정 방식: 재오픈 vs 역분개
+8. 주민 공개 지출 범위와 증빙 공개 수준
+9. 주민 차량 신청·승인을 도입할 경우 요청 원본·처리 상태·차량 반영 연결 구조. 현재 주민·방문 차량 원본 저장과 구분하며 신청 정책은 미확정
 
 ---
 
@@ -2067,3 +2072,7 @@ system_admin_events는 request_id UUID PK, actor_id / target_id → users FK, ac
 | 기간 변경 이력 | previous_start_date DATE·previous_allowed_days INTEGER nullable 쌍, applied_start_date DATE·applied_allowed_days INTEGER NOT NULL. REGISTER만 이전 기간 NULL·버전 1이며 나머지는 이전 기간 필수. 일수는 1~365 |
 
 만료·예정·허용 상태와 endDate·expiresAt는 날짜에서 계산하며 중복 컬럼·만료 배치·자동 revision 변경은 추가하지 않습니다. 목록은 (property_id,created_at DESC,id DESC), 세대별 조회는 (property_id,unit_id,start_date) 인덱스를 사용합니다. 원문을 감사 이력에 저장하지 않습니다. 기존 주민·세대·주민 차량 원본과 제약은 변경하지 않습니다.
+
+### payment_refunds — 실제 입금의 미사용액 반환
+
+`V20261130083813__create_payment_refunds.sql`로 추가합니다. `id`는 요청 UUID(PK), `property_id`, `payment_id`, `unit_id`, 원입금 보유금 귀속 동 `building_id`(nullable), 실제 출금 `bank_transaction_id`, 출금 계좌 `bank_account_id`, `refund_date`, `amount numeric(15,0)`, `status(ACTIVE/CANCELED)`, `created_by/created_at`, `canceled_by/canceled_at`를 보존합니다. 활성 출금 연결은 부분 UNIQUE로 한 번만 허용합니다. 원본 불변·동일 관리대상/세대/귀속 동 검증, 충당+환급 합계의 입금액 한도, 비용·이체와의 중복 분류 및 환급 원본 변경 보호를 트리거로 보장합니다. 삭제·취소 후 재활성은 금지합니다. 확정 정책은 [도메인 규칙](domainRules.md#관리비-과납-환급-2026-11-30-사용자-확정), 요청·응답은 [통장 API](../api/bankingManagement.md#관리비-과납-환급)를 따릅니다.

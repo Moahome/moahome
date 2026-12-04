@@ -28,6 +28,8 @@ import com.moahome.server.payment.dto.PaymentResponse;
 import com.moahome.server.banking.exception.BankingException;
 import com.moahome.server.payment.repo.PaymentRepository;
 import com.moahome.server.payment.service.PaymentService;
+import com.moahome.server.payment.service.PaymentRefundService;
+import com.moahome.server.payment.dto.PaymentRefundRequests;
 import com.moahome.server.property.domain.*;
 import com.moahome.server.property.repo.*;
 import com.moahome.server.property.service.ManagementAccessService;
@@ -58,6 +60,7 @@ public class BankingService {
 	private final AccountingTransferService accountingTransfers;
 
 	private final PaymentService payments;
+	private final PaymentRefundService refunds;
 
 	private final BankTransactionReader reader;
 
@@ -81,7 +84,8 @@ public class BankingService {
 	    IncomeAllocationService incomeAllocationService,
 	    ExpenseAccountService expenseAccounts,
 	    AccountingAccountRepository accountingAccounts, BankTransferPostingService transferPostings,
-	    AccountingTransferService accountingTransfers) {
+	    AccountingTransferService accountingTransfers, PaymentRefundService refunds) {
+		this.refunds = refunds;
 		this.access = access;
 		this.properties = properties;
 		this.buildings = buildings;
@@ -200,10 +204,22 @@ public class BankingService {
 			}
 			expenseByTransaction.put(e.getBankTransactionId(), result);
 			var original = byId.get(e.getBankTransactionId());
+
 			if (e.isSaveAsRule() && original != null)
 				rules.putIfAbsent(original.getBankAccountId() + ":" + e.getRuleKey(), new BankingResponse.Rule(
 				    e.getRuleKey(), original.getBankAccountId(), result.category(), result.mode(), shares, result.accountCode()));
 		}
+		// 환급은 비용 저장소에 넣지 않고 지출 목록에만 미수금 반제 내역으로 표시합니다.
+		for (var refund : ledger.refunds()) {
+			List<BankingResponse.Allocation> refundParts = refund.buildingId() == null ? List.of()
+				: List.of(new BankingResponse.Allocation(refund.buildingId(), ledger.buildings().stream()
+					.filter(v -> v.id().equals(refund.buildingId())).map(PaymentResponse.Building::label)
+					.findFirst().orElse("동"), refund.amount(), null));
+			expenseByTransaction.put(refund.bankTransactionId(), new BankingResponse.Expense(refund.id(),
+				"관리비 환급", "원입금의 미사용 금액 반환", refundParts.isEmpty() ? "PROPERTY" : "AMOUNT", false,
+				refundParts, "102", "미수금", true, false, refund.paymentId()));
+		}
+
 		Map<UUID, List<IncomeAllocation>> allocatedIncome = incomeAllocations
 		    .findByPropertyIdOrderBySortOrderAsc(property).stream()
 		    .collect(Collectors.groupingBy(entry -> entry.getPaymentId()));
@@ -311,6 +327,7 @@ public class BankingService {
 		    account.getId(), security);
 		Set<String> seen = new HashSet<>();
 		int duplicates = 0, before = 0;
+		List<UUID> alreadyCountedIds = new ArrayList<>();
 		ArrayList<BankingResponse.Transaction> rows = new ArrayList<BankingResponse.Transaction>();
 		List<BankTransferPostingService.PendingTransfer> pendingTransfers = transferPostings.pendingTransfers(property);
 		for (var row : incoming) {
@@ -322,12 +339,17 @@ public class BankingService {
 			}
 			String key = BankTransactionKeys.key(row, security);
 			UUID id = BankTransactionKeys.previewId(key);
-			if ((existing.find(row).isPresent() && !candidates.containsKey(id)) || !seen.add(key)) {
+			boolean alreadyImported = existing.find(row).isPresent();
+			if ((alreadyImported && !candidates.containsKey(id)) || !seen.add(key)) {
 				duplicates++;
 				continue;
 			}
 			var candidate = candidates.get(id);
 			var pendingTransfer = transferPostings.pending(pendingTransfers, account.getId(), row.date(), row.direction(), row.amount());
+			// 기존 은행 행 재대조와 상대 통장이 이미 반영한 이체는 다시 잔액을 움직이지 않습니다.
+			if (alreadyImported || pendingTransfer != null) {
+				alreadyCountedIds.add(id);
+			}
 			UUID otherAccount = pendingTransfer == null ? null : pendingTransfer.otherAccountId();
 			rows.add(new BankingResponse.Transaction(id, account.getId(), row.date(), row.time(), row.payer(),
 			    row.memo(), row.amount().toPlainString(), row.balance() == null ? null : row.balance().toPlainString(),
@@ -340,7 +362,8 @@ public class BankingService {
 		return new BankingResponse.Preview(property, rows, duplicates, before,
 		    new BankingResponse.Period(
 		        incoming.stream().map(entry -> entry.date()).min((localDate, next) -> localDate.compareTo(next)).orElseThrow(),
-		        incoming.stream().map(entry -> entry.date()).max((localDate, next) -> localDate.compareTo(next)).orElseThrow()));
+		        incoming.stream().map(entry -> entry.date()).max((localDate, next) -> localDate.compareTo(next)).orElseThrow()),
+		    alreadyCountedIds);
 	}
 
 	/** 선택 전체를 원본 파일로 재검증하고 같은 관리대상 잠금 안에서 수납·지출을 원자적으로 저장합니다. */
@@ -375,6 +398,12 @@ public class BankingService {
 		for (var item : selection.rows()) {
 			var row = available.get(item.id());
 			if (row == null || !selected.add(item.id()) || !allowed(target, row.date()))
+				throw new BankingException("INVALID_BANK_SELECTION");
+			boolean refund = item.automaticRefund() || item.refundPaymentId() != null || item.refundRequestId() != null;
+			if (refund && (item.refundPaymentId() == null || item.refundRequestId() == null
+				|| !"EXPENSE".equals(row.direction()) || item.transfer() || item.expense() != null
+				|| item.manualExpenseId() != null || item.unitId() != null || item.incomeCategory() != null
+				|| item.incomeNote() != null || item.incomeAllocation() != null))
 				throw new BankingException("INVALID_BANK_SELECTION");
 			if (item.transfer()) {
 				if (item.expense() != null || item.incomeAllocation() != null || item.unitId() != null
@@ -419,7 +448,14 @@ public class BankingService {
 				original.markExpense();
 				original = transactions.saveAndFlush(original);
 			}
-			if (item.manualExpenseId() != null)
+			if (refund) {
+				PaymentRefundRequests.Create request = new PaymentRefundRequests.Create(item.refundRequestId(), original.getId(), item.refundPaymentId());
+				if (item.automaticRefund())
+					refunds.confirmAutomatic(user, property, request);
+				else
+					refunds.confirm(user, property, request);
+			}
+			else if (item.manualExpenseId() != null)
 				expenseService.linkBank(original, item.manualExpenseId(), user);
 			else if (item.expense() != null)
 				expenseService.confirm(original, item.expense(), user);

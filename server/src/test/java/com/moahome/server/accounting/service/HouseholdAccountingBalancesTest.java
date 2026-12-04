@@ -11,9 +11,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class HouseholdAccountingBalancesTest {
-	/** 이후 월의 충당은 당시 선수금으로 남고 취소 수납·기타 입금·인계 선납을 수익으로 오인하지 않습니다. */
+	/** 이후 월의 충당은 당시 음수 과납으로 남고 취소 수납·기타 입금·인계 선납을 수익으로 오인하지 않습니다. */
 	@Test
-	void derivesReceivablesAndAdvancesFromConfirmedHouseholdLedgerAtMonthEnd() {
+	void derivesSignedReceivablesFromConfirmedHouseholdLedgerAtMonthEnd() {
 		UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
 		UUID first = UUID.randomUUID(), second = UUID.randomUUID(), future = UUID.randomUUID();
 		List<PaymentResponse.Charge> charges = List.of(
@@ -40,14 +40,17 @@ class HouseholdAccountingBalancesTest {
 			assertThat(row.advanceAccountId()).isEqualTo(advance);
 		});
 		assertThat(result.stream().filter(row -> row.unitId().equals(a)).findFirst().orElseThrow()).satisfies(row -> {
-			assertThat(row.receivable()).isEqualTo("0");
-			assertThat(row.advance()).isEqualTo("50000");
+			assertThat(row.receivable()).isEqualTo("-50000");
+			assertThat(row.advance()).isEqualTo("0");
 		});
 		assertThat(result.stream().filter(row -> row.unitId().equals(b)).findFirst().orElseThrow()).satisfies(row -> {
 			assertThat(row.receivable()).isEqualTo("50000");
 			assertThat(row.advance()).isEqualTo("0");
 		});
-		assertThat(result.stream().filter(row -> row.unitId().equals(c)).findFirst().orElseThrow().advance()).isEqualTo("30000");
+		assertThat(result.stream().filter(row -> row.unitId().equals(c)).findFirst().orElseThrow().receivable())
+			.isEqualTo("-30000");
+		assertThat(HouseholdAccountingBalances.calculate(ledger, YearMonth.of(2026, 12), receivable, advance)
+			.stream().filter(row -> row.unitId().equals(a)).findFirst().orElseThrow().receivable()).isEqualTo("50000");
 	}
 
 	private PaymentResponse.Unit unit(UUID id, String label) {

@@ -18,8 +18,11 @@ import { getBankAccountLabel } from '@/entities/banking';
 import { Button } from '@/shared/ui/button';
 import { Dropdown } from '@/shared/ui/form-controls';
 import { ListHeader } from '@/shared/ui/list-header';
-import { MonthRangePicker } from '@/shared/ui/month-range-picker';
-import { setMonthRangeQuery } from '@/shared/lib/month-range';
+import { MonthPicker } from '@/shared/ui/month-picker';
+import {
+  getCurrentMonth,
+  setMonthRangeQuery
+} from '@/shared/lib/month-range';
 import { ServiceIcon } from '@/shared/ui/service-icon';
 import { Toast } from '@/shared/ui/toast';
 import { OpeningBalanceAction } from './_components/balance-common/balanceCommon';
@@ -219,7 +222,6 @@ function BankingBalancesContent({
     context,
     router,
     params,
-    range,
     month,
     startMonth,
     search,
@@ -332,13 +334,18 @@ function BankingBalancesContent({
           <div
             className={styles['month-control']}
           >
-            <MonthRangePicker
-              label={'조회 기간'}
+            <MonthPicker
+              label={'조회 월'}
+              navigation
+              latestMonth={getCurrentMonth()}
               labelHidden
-              value={range}
+              value={month}
               onChange={(value) => {
                 setDetail(null);
-                const next = setMonthRangeQuery(new URLSearchParams(params.toString()), value);
+                const next = setMonthRangeQuery(new URLSearchParams(params.toString()), {
+                  startMonth: value,
+                  endMonth: value
+                });
                 router.replace(`?${next}`, {
                   scroll: false
                 });

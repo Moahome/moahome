@@ -1,4 +1,5 @@
 import type { ExpenseDraft } from '@/entities/banking';
+import type { SavedRefund } from '@/features/payment-refund';
 
 /** 서버에서 읽은 수납 원장과 확정 전 배분 미리보기의 공통 자료형입니다. 저장은 서버 API에서 처리합니다. */
 export interface PreviewCharge {
@@ -63,6 +64,7 @@ export interface MonthlyCollectionFilters {
 }
 
 export interface PreviewLedger {
+  refunds?: SavedRefund[];
   asOf: string;
   buildings?: {
     id: string;

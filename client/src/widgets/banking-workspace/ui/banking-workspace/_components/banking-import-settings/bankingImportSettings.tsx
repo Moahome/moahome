@@ -1,5 +1,6 @@
 'use client';
 
+import { PaymentRefundFields } from '@/features/payment-refund';
 import { NEW_EXPENSE_CHOICE } from '../../../../constant/bankingOptions';
 import {
   ModalCloseButton,
@@ -55,10 +56,13 @@ export function BankingImportSettings({
   if (!row)
     return null;
   const linkedExpenseId = manualExpenseLinks[row.id];
+  const refund = expenseDraft(row).accountCode === '102';
   const candidates = getManualExpenseLinkCandidates(row, data.rows);
   let invalid = false;
   if (transferRows.includes(row.id)) {
     invalid = !transferAccounts[row.id] || Boolean(calculateTransferAllocation(row.amount, transferAllocations[row.id] ?? [], buildings.length > 0).error);
+  } else if (row.direction === 'EXPENSE' && refund) {
+    invalid = !expenseDraft(row).refundPaymentId || !expenseDraft(row).refundRequestId;
   } else if (row.direction === 'EXPENSE') {
     if (linkedExpenseId && linkedExpenseId !== NEW_EXPENSE_CHOICE) {
       invalid = !candidates.some((candidate) => candidate.id === linkedExpenseId);
@@ -195,22 +199,68 @@ export function BankingImportSettings({
         </div>
         )}
         {!transferRows.includes(row.id) && row.direction === 'EXPENSE' && (
-          <ManualExpenseChoice
-            row={row}
-            rows={data.rows}
-            value={linkedExpenseId ?? ''}
-            disabled={busy}
-            importing
-            onChange={(value) => setManualExpenseLinks((current) => ({
-              ...current,
-              [row.id]: value
-            }))}
-          />
+          <div
+            className={styles['outgoing-settings']}
+          >
+            <Dropdown
+              label={'출금 처리'}
+              value={refund ? 'REFUND' : 'EXPENSE'}
+              disabled={busy}
+              options={[{
+                value: 'EXPENSE',
+                label: '일반 지출'
+              }, {
+                value: 'REFUND',
+                label: '관리비 환급'
+              }]}
+              onChange={(value) => editor.changeExpense(row.id, {
+                ...expenseDraft(row),
+                accountCode: value === 'REFUND' ? '102' : null,
+                accountName: value === 'REFUND' ? '미수금' : null,
+                automaticRefund: undefined,
+                refundPaymentId: undefined,
+                refundRequestId: undefined
+              })}
+            />
+            {refund ? (
+              <PaymentRefundFields
+                propertyId={propertyId}
+                date={row.date}
+                amount={row.amount}
+                payer={row.payer}
+                disabled={busy}
+                value={expenseDraft(row).refundPaymentId && expenseDraft(row).refundRequestId
+                  ? {
+                    paymentId: expenseDraft(row).refundPaymentId!,
+                    requestId: expenseDraft(row).refundRequestId!,
+                    automatic: expenseDraft(row).automaticRefund === true
+                  } : null}
+                onChange={(value) => editor.changeExpense(row.id, {
+                  ...expenseDraft(row),
+                  automaticRefund: value?.automatic === true,
+                  refundPaymentId: value?.paymentId ?? null,
+                  refundRequestId: value?.requestId ?? null
+                })}
+              />
+            ) : (
+              <ManualExpenseChoice
+                row={row}
+                rows={data.rows}
+                value={linkedExpenseId ?? ''}
+                disabled={busy}
+                importing
+                onChange={(value) => setManualExpenseLinks((current) => ({
+                  ...current,
+                  [row.id]: value
+                }))}
+              />
+            )}
+          </div>
         )}
-        {!transferRows.includes(row.id) && (!linkedExpenseId || linkedExpenseId === NEW_EXPENSE_CHOICE) && <BankingDraftEditor
+        {!transferRows.includes(row.id) && !(refund && row.direction === 'EXPENSE') && (!linkedExpenseId || linkedExpenseId === NEW_EXPENSE_CHOICE) && <BankingDraftEditor
           row={row}
           {...editor}
-                                                                                                           />}
+                                                                                                                                                       />}
       </div>
       <footer
         className={styles['editor-actions']}

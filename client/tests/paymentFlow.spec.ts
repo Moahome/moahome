@@ -1,3 +1,4 @@
+import { emptyBankingBalanceFixture } from './support/banking';
 import { emptyDashboardFixture } from './support/dashboard';
 import { selectMonthRange } from './support/monthRange';
 import {
@@ -159,6 +160,7 @@ test.beforeEach(async ({ page }) => {
         role: 'ADMIN'
       }]
     };
+    else if (path.endsWith('/banking/balances')) body = emptyBankingBalanceFixture(route.request().url());
     else if (path.startsWith(`/api/properties/${PROPERTY_ID}/payments/`)) {
       const endpoint=path.split('/payments/')[1];
       const input=route.request().headers()['content-type']?.includes('application/json') ? route.request().postDataJSON() : undefined;
@@ -326,9 +328,33 @@ test('수납 확정 결과가 월별 수납표에 반영되고 아직 부과하�
   await expect(editor.getByRole('button', {
     name: '오래된 미납부터 추천'
   })).toHaveCount(0);
-  await editor.getByRole('button', {
-    name: '수납 확정'
+  const confirmButton = editor.getByRole('button', {
+    name: '수납 확정',
+    exact: true
+  });
+  await confirmButton.click();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  const confirmation = page.getByRole('dialog', {
+    name: '이 내용으로 반영할까요?'
+  });
+  await expect(confirmation.getByRole('button', {
+    name: '취소',
+    exact: true
+  })).toHaveCount(0);
+  await confirmation.getByRole('button', {
+    name: '처리 확인 닫기',
+    exact: true
   }).click();
+  await expect(page.getByRole('dialog', {
+    name: '입금 처리 상세',
+    exact: true
+  })).toBeVisible();
+  await expect(confirmButton).toBeFocused();
+  await confirmButton.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(confirmButton).toBeFocused();
+  await confirmButton.click();
   await page.getByRole('dialog', {
     name: '이 내용으로 반영할까요?'
   }).getByRole('button', {
@@ -480,13 +506,18 @@ test('입금일도 공통 달력에서 날짜를 선택하고 모달은 X로 닫
   await expect(modal).toHaveCount(0);
 });
 
-for (const width of [320, 390, 768, 1100, 1440]) {
-  test(`${width}px 입금 목록의 카드·주요 버튼이 잘리거나 겹치지 않음`, async ({ page }) => {
+test('입금 목록의 카드·주요 버튼은 모바일·태블릿·PC에서 잘리거나 겹치지 않는다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  await page.setViewportSize({
+    width: 320,
+    height: 1000
+  });
+  await page.goto(MATCHING);
+  for (const width of [320, 390, 768, 1100, 1440]) {
     await page.setViewportSize({
       width,
       height: 1000
     });
-    await page.goto(MATCHING);
     await expect(page.getByRole('heading', {
       name: '입금 확인·매칭',
       exact: true
@@ -513,8 +544,8 @@ for (const width of [320, 390, 768, 1100, 1440]) {
       });
       expect(fits).toBe(true);
     }
-  });
-}
+  }
+});
 
 test('월별 수납 상세는 PC 중앙 모달이고 모바일 독립 페이지', async ({ page }) => {
   const monthly = `/manage/${PROPERTY_ID}/payments/monthly`;
@@ -557,13 +588,18 @@ test('월별 수납 상세는 PC 중앙 모달이고 모바일 독립 페이지'
   await expect(page).toHaveURL(monthly);
 });
 
-for (const width of [320, 390, 1100, 1440]) {
-  test(`${width}px 열린 달력은 본문 안에 있고 동 없는 조회의 검색·표시 개수와 별도 상태 탭을 배치`, async ({ page }) => {
+test('입금 필터·달력은 모바일·PC 본문 안에 표시된다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  await page.setViewportSize({
+    width: 320,
+    height: 900
+  });
+  await page.goto(MATCHING);
+  for (const width of [320, 390, 1100, 1440]) {
     await page.setViewportSize({
       width,
       height: 900
     });
-    await page.goto(MATCHING);
     const month = page.getByRole('button', {
       name: '조회 기간: 2026.10.01 ~ 2026.10.31'
     });
@@ -613,8 +649,8 @@ for (const width of [320, 390, 1100, 1440]) {
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
     await page.keyboard.press('Escape');
     await expect(month).toBeFocused();
-  });
-}
+  }
+});
 
 test('드래그한 은행 엑셀은 미리보기 후 가져오고 같은 파일을 다시 올려도 중복 수납을 만들지 않음', async ({ page }) => {
   const { default: writeExcelFile } = await import('write-excel-file/universal');
@@ -1004,58 +1040,63 @@ test('월별 수납 현황은 실제 부과 세대의 대표 이름을 표시하
 });
 
 for (const view of ['matching', 'monthly'] as const) {
-  for (const width of [320, 1440]) {
-    test(`${width}px ${view} 목록의 페이지 이동·표시 개수·필터 초기화·빈 결과와 전체 합계`, async ({ page }) => {
+  test(`${view} 목록의 페이지·필터·빈 결과·합계를 확인하고 PC·모바일 배치를 유지한다`, async ({ page }) => {
+    // 업무 동작은 대표 폭에서 한 번만 검사하고 다운로드 도구 배치는 양쪽에서 확인합니다.
+    await page.setViewportSize({
+      width: 320,
+      height: 1000
+    });
+    await page.route(`**/api/properties/${PROPERTY_ID}/payments/workspace`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: {
+          'Access-Control-Allow-Origin': 'http://localhost:3100',
+          'Access-Control-Allow-Credentials': 'true'
+        },
+        body: JSON.stringify({
+          ...paginationLedger(),
+          propertyId: PROPERTY_ID
+        })
+      });
+    });
+    await page.goto(`/manage/${PROPERTY_ID}/payments/${view}`);
+    const matching = view === 'matching';
+    const table = page.getByRole('table', {
+      name: matching ? '입금 거래' : '세대별 월별 수납 현황'
+    });
+    const pagination = page.getByRole('navigation', {
+      name: matching ? '입금 목록 페이지' : '월별 수납 현황 페이지'
+    });
+    const size = page.getByRole('combobox', {
+      name: matching ? '입금 표시 개수' : '수납 현황 표시 개수'
+    });
+    const search = page.getByRole('textbox', {
+      name: matching ? '입금 검색' : '수납 현황 세대 검색'
+    });
+    const summary = page.getByRole('article', {
+      name: matching ? '기간 내 수납 확정액 5,000원' : '당월 관리비 발생액 250,000원'
+    });
+    await expect(table.getByRole('row')).toHaveCount(11);
+    await expect(summary).toBeVisible();
+    await expect(page.getByRole('group', {
+      name: matching ? '입금 처리 상태' : '수납 상태'
+    })).toBeVisible();
+    for (const width of [320, 1440]) {
       await page.setViewportSize({
         width,
         height: 1000
       });
-      await page.route(`**/api/properties/${PROPERTY_ID}/payments/workspace`, async (route) => {
-        if (route.request().method() !== 'GET') {
-          await route.fallback();
-          return;
-        }
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: {
-            'Access-Control-Allow-Origin': 'http://localhost:3100',
-            'Access-Control-Allow-Credentials': 'true'
-          },
-          body: JSON.stringify({
-            ...paginationLedger(),
-            propertyId: PROPERTY_ID
-          })
-        });
-      });
-      await page.goto(`/manage/${PROPERTY_ID}/payments/${view}`);
-      const matching = view === 'matching';
-      const table = page.getByRole('table', {
-        name: matching ? '입금 거래' : '세대별 월별 수납 현황'
-      });
-      const pagination = page.getByRole('navigation', {
-        name: matching ? '입금 목록 페이지' : '월별 수납 현황 페이지'
-      });
-      const size = page.getByRole('combobox', {
-        name: matching ? '입금 표시 개수' : '수납 현황 표시 개수'
-      });
-      const search = page.getByRole('textbox', {
-        name: matching ? '입금 검색' : '수납 현황 세대 검색'
-      });
-      const summary = page.getByRole('article', {
-        name: matching ? '기간 내 수납 확정액 5,000원' : '당월 관리비 발생액 250,000원'
-      });
-      await expect(table.getByRole('row')).toHaveCount(11);
-      await expect(summary).toBeVisible();
-      await expect(page.getByRole('group', {
-        name: matching ? '입금 처리 상태' : '수납 상태'
-      })).toBeVisible();
       if (!matching) {
         const tabs = await page.getByRole('group', {
           name: '수납 상태'
         }).boundingBox();
         const searchBox = await search.boundingBox();
-        expect(tabs!.y + tabs!.height).toBeLessThan(searchBox!.y);
+        expect(searchBox!.y + searchBox!.height).toBeLessThan(tabs!.y);
         const download = page.getByRole('button', {
           name: '다운로드',
           exact: true
@@ -1074,111 +1115,114 @@ for (const view of ['matching', 'monthly'] as const) {
           expect(downloadBox!.x + downloadBox!.width).toBeLessThanOrEqual(width);
         }
       }
-      await expect(page.getByRole('checkbox', {
-        name: '미수 있는 세대만'
+    }
+    await page.setViewportSize({
+      width: 320,
+      height: 1000
+    });
+    await expect(page.getByRole('checkbox', {
+      name: '미수 있는 세대만'
+    })).toHaveCount(0);
+    await pagination.getByRole('button', {
+      name: '2페이지'
+    }).click();
+    await expect(pagination.getByRole('button', {
+      name: '2페이지',
+      exact: true
+    })).toHaveAttribute('aria-current', 'page');
+    await expect(table.getByRole('rowheader').first()).toContainText(matching ? '검증입금11' : '111호');
+    await pagination.getByRole('button', {
+      name: '3페이지',
+      exact: true
+    }).click();
+    await expect(table.getByRole('row')).toHaveCount(6);
+    await expect(pagination.getByRole('button', {
+      name: '다음 5페이지'
+    })).toBeDisabled();
+    await expect(summary).toBeVisible();
+    await size.click();
+    await page.getByRole('option', {
+      name: '20개씩 보기',
+      exact: true
+    }).click();
+    await expect(table.getByRole('row')).toHaveCount(21);
+    await expect(pagination.getByRole('button', {
+      name: '1페이지',
+      exact: true
+    })).toHaveAttribute('aria-current', 'page');
+    await pagination.getByRole('button', {
+      name: '2페이지',
+      exact: true
+    }).click();
+    await expect(table.getByRole('row')).toHaveCount(6);
+    await size.click();
+    await page.getByRole('option', {
+      name: '50개씩 보기',
+      exact: true
+    }).click();
+    await expect(table.getByRole('row')).toHaveCount(26);
+    await expect(pagination.getByRole('button', {
+      name: '다음 5페이지'
+    })).toBeDisabled();
+    await size.click();
+    await page.getByRole('option', {
+      name: '10개씩 보기',
+      exact: true
+    }).click();
+    await pagination.getByRole('button', {
+      name: '3페이지',
+      exact: true
+    }).click();
+    await search.fill(matching ? '검증입금25' : '125호');
+    await expect(table.getByRole('row')).toHaveCount(2);
+    await expect(pagination.getByRole('button', {
+      name: '1페이지',
+      exact: true
+    })).toHaveAttribute('aria-current', 'page');
+    await search.fill('없는 검색 결과');
+    await expect(table).toContainText(matching ? '조건에 맞는 입금 거래가 없습니다.' : '조건에 맞는 세대가 없습니다.');
+    await expect(pagination.getByRole('button', {
+      name: '이전 5페이지'
+    })).toBeDisabled();
+    await expect(pagination.getByRole('button', {
+      name: '다음 5페이지'
+    })).toBeDisabled();
+    await search.clear();
+    await pagination.getByRole('button', {
+      name: '3페이지',
+      exact: true
+    }).click();
+    if (matching) {
+      await expect(page.getByRole('group', {
+        name: '입금 출처'
       })).toHaveCount(0);
-      await pagination.getByRole('button', {
-        name: '2페이지'
+      await page.getByRole('group', {
+        name: '입금 처리 상태'
+      }).getByRole('button', {
+        name: /처리 완료/
       }).click();
-      await expect(pagination.getByRole('button', {
-        name: '2페이지',
-        exact: true
-      })).toHaveAttribute('aria-current', 'page');
-      await expect(table.getByRole('rowheader').first()).toContainText(matching ? '검증입금11' : '111호');
-      await pagination.getByRole('button', {
-        name: '3페이지',
-        exact: true
+      await expect(table.getByRole('row')).toHaveCount(2);
+    } else {
+      await page.getByRole('button', {
+        name: /^일부납부 \(\d+\)$/
       }).click();
-      await expect(table.getByRole('row')).toHaveCount(6);
-      await expect(pagination.getByRole('button', {
-        name: '다음 5페이지'
-      })).toBeDisabled();
-      await expect(summary).toBeVisible();
-
-      await size.click();
-      await page.getByRole('option', {
-        name: '20개씩 보기',
-        exact: true
-      }).click();
-      await expect(table.getByRole('row')).toHaveCount(21);
-      await expect(pagination.getByRole('button', {
-        name: '1페이지',
-        exact: true
-      })).toHaveAttribute('aria-current', 'page');
-      await pagination.getByRole('button', {
-        name: '2페이지',
-        exact: true
-      }).click();
-      await expect(table.getByRole('row')).toHaveCount(6);
-      await size.click();
-      await page.getByRole('option', {
-        name: '50개씩 보기',
-        exact: true
-      }).click();
-      await expect(table.getByRole('row')).toHaveCount(26);
-      await expect(pagination.getByRole('button', {
-        name: '다음 5페이지'
-      })).toBeDisabled();
-      await size.click();
-      await page.getByRole('option', {
-        name: '10개씩 보기',
-        exact: true
-      }).click();
-      await pagination.getByRole('button', {
-        name: '3페이지',
-        exact: true
-      }).click();
-      await search.fill(matching ? '검증입금25' : '125호');
       await expect(table.getByRole('row')).toHaveCount(2);
       await expect(pagination.getByRole('button', {
         name: '1페이지',
         exact: true
       })).toHaveAttribute('aria-current', 'page');
-      await search.fill('없는 검색 결과');
-      await expect(table).toContainText(matching ? '조건에 맞는 입금 거래가 없습니다.' : '조건에 맞는 세대가 없습니다.');
-      await expect(pagination.getByRole('button', {
-        name: '이전 5페이지'
-      })).toBeDisabled();
-      await expect(pagination.getByRole('button', {
-        name: '다음 5페이지'
-      })).toBeDisabled();
-      await search.clear();
-      await pagination.getByRole('button', {
-        name: '3페이지',
-        exact: true
+      await page.getByRole('button', {
+        name: /^전체 \(\d+\)$/
       }).click();
-      if (matching) {
-        await expect(page.getByRole('group', {
-          name: '입금 출처'
-        })).toHaveCount(0);
-        await page.getByRole('group', {
-          name: '입금 처리 상태'
-        }).getByRole('button', {
-          name: /처리 완료/
-        }).click();
-        await expect(table.getByRole('row')).toHaveCount(2);
-      } else {
-        await page.getByRole('button', {
-          name: /^일부납부 \(\d+\)$/
-        }).click();
-        await expect(table.getByRole('row')).toHaveCount(2);
-        await expect(pagination.getByRole('button', {
-          name: '1페이지',
-          exact: true
-        })).toHaveAttribute('aria-current', 'page');
-        await page.getByRole('button', {
-          name: /^전체 \(\d+\)$/
-        }).click();
-      }
-      await expect(summary).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await selectMonthRange(page, '2026-11');
-      await expect(table).toContainText(matching ? '조건에 맞는 입금 거래가 없습니다.' : '조건에 맞는 세대가 없습니다.');
-      await expect(pagination.getByRole('button', {
-        name: '다음 5페이지'
-      })).toBeDisabled();
-    });
-  }
+    }
+    await expect(summary).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await selectMonthRange(page, '2026-11');
+    await expect(table).toContainText(matching ? '조건에 맞는 입금 거래가 없습니다.' : '조건에 맞는 세대가 없습니다.');
+    await expect(pagination.getByRole('button', {
+      name: '다음 5페이지'
+    })).toBeDisabled();
+  });
 }
 
 test('수납 상세의 최근 입금일은 날짜·빈 값 모두 금액과 같은 오른쪽 끝에 표시', async ({ page }) => {
@@ -1986,7 +2030,8 @@ for (const width of [1440, 390]) {
     await expect(table.getByRole('rowheader')).toHaveCount(4);
   });
 
-  test(`${width}px 월별 수납 상세는 대표 정보의 최근 입금자를 제거하고 원본 입금 3건을 표시`, async ({ page }) => {
+  test(`${width}px 월별 수납 상세는 대표 정보의 최근 입금자를 제거하고 원본 입금 3건을 표시`, async ({ page }, testInfo) => {
+    test.setTimeout(120000);
     await page.setViewportSize({
       width,
       height: 1000
@@ -2020,6 +2065,8 @@ for (const width of [1440, 390]) {
       ...receipt,
       id: id(`older-receipt-${index}`),
       date: `2025-12-${String(index + 1).padStart(2, '0')}`,
+      // PC에서는 긴 입금자명을 줄바꿈한 여러 장 PDF·PNG ZIP까지 확인합니다.
+      payer: width > 767 ? '긴입금자'.repeat(20) : receipt.payer,
       allocations: []
     })));
     await page.route(`**/api/properties/${PROPERTY_ID}/payments/workspace`, (route) => route.fulfill({
@@ -2081,12 +2128,183 @@ for (const width of [1440, 390]) {
     await expect(history.getByRole('row')).toHaveCount(11);
     await expect(history).not.toContainText('2026-09-21');
     await expect(history).not.toContainText('2026-10-01');
+    if (width > 767) {
+      // 자료는 한 번 준비하고 좁은 화면·경계 폭·PC의 버튼과 가로 넘침만 비교합니다.
+      for (const viewportWidth of [320, 768, 1440]) {
+        await page.setViewportSize({
+          width: viewportWidth,
+          height: 1000
+        });
+        const downloadButton = page.getByRole('button', {
+          name: '다운로드',
+          exact: true
+        });
+        await expect(downloadButton).toBeVisible();
+        if (viewportWidth < 768) {
+          const button = await downloadButton.boundingBox();
+          const section = await page.getByRole('region', {
+            name: '전체 입금 내역',
+            exact: true
+          }).boundingBox();
+          expect(button!.width).toBeCloseTo(section!.width, 0);
+        }
+        const searchBox = await page.getByRole('textbox', {
+          name: '입금 내역 검색',
+          exact: true
+        }).boundingBox();
+        const yearBox = await page.getByRole('combobox', {
+          name: '입금 연도',
+          exact: true
+        }).boundingBox();
+        if (viewportWidth > 900) {
+          expect(searchBox!.width).toBeGreaterThan(yearBox!.width);
+          expect(yearBox!.width).toBeLessThan(searchBox!.width / 2);
+          expect(yearBox!.x).toBeGreaterThan(searchBox!.x + searchBox!.width);
+          expect(yearBox!.y).toBe(searchBox!.y);
+        } else {
+          expect(yearBox!.y).toBeGreaterThan(searchBox!.y);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.screenshot({
+          path: testInfo.outputPath(`receipts-${viewportWidth}.png`)
+        });
+      }
+    }
     await page.getByRole('navigation', {
       name: '전체 입금 내역 페이지'
     }).getByRole('button', {
       name: '2페이지'
     }).click();
     await expect(history.getByRole('row')).toHaveCount(7);
+    const receiptSearch = page.getByRole('textbox', {
+      name: '입금 내역 검색',
+      exact: true
+    });
+    await receiptSearch.fill('없는입금자');
+    await expect(page.getByText('검색 결과가 없습니다.', {
+      exact: true
+    })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    })).toBeDisabled();
+    await receiptSearch.fill('2025-12-01');
+    await expect(history.getByRole('row')).toHaveCount(2);
+    await expect(history).toContainText('2025-12-01');
+    await receiptSearch.fill('20,000');
+    await expect(history.getByRole('row')).toHaveCount(11);
+    await receiptSearch.clear();
+    await page.getByRole('navigation', {
+      name: '전체 입금 내역 페이지'
+    }).getByRole('button', {
+      name: '2페이지'
+    }).click();
+    await expect(history.getByRole('row')).toHaveCount(7);
+    // 현재는 2페이지여도 다운로드에는 전체 16건이 포함되어야 합니다.
+    await page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    }).click();
+    const report = width > 767 ? page.getByRole('dialog', {
+      name: '전체 입금 내역 다운로드'
+    }) : page.getByRole('region', {
+      name: '전체 입금 내역 다운로드'
+    });
+    if (width <= 767)
+      await expect(page).toHaveURL(`${monthlyPath}/2026-09/${id('101')}/receipts/download?month=2026-09&year=ALL`);
+    await expect(report.getByRole('radio')).toHaveCount(3);
+    await expect(report.getByRole('radio', {
+      name: 'Excel',
+      exact: true
+    })).toBeChecked();
+    const excelReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'Excel 다운로드',
+      exact: true
+    }).click();
+    const excel = await excelReady;
+    expect(excel.suggestedFilename()).toBe('모아빌라_101호_입금내역_2026-09_전체연도.xlsx');
+    const excelFiles = unzipSync(new Uint8Array(await readFile((await excel.path())!)));
+    const excelText = Object.values(excelFiles).map((bytes) => strFromU8(bytes)).join(' ');
+    expect(excelText).toContain('2025-12-01');
+    expect(excelText).not.toContain('2026-10-01');
+    await report.getByRole('radio', {
+      name: 'PDF',
+      exact: true
+    }).check();
+    await expect(report.getByRole('img', {
+      name: 'PDF 1페이지 미리보기',
+      exact: true
+    })).toBeVisible({
+      timeout: 30000
+    });
+    const pdfReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'PDF 다운로드',
+      exact: true
+    }).click();
+    const downloaded = await pdfReady;
+    expect(downloaded.suggestedFilename()).toBe('모아빌라_101호_입금내역_2026-09_전체연도.pdf');
+    await downloaded.saveAs(testInfo.outputPath('receipt-report.pdf'));
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const task = getDocument({
+      data: new Uint8Array(await readFile((await downloaded.path())!))
+    });
+    const pdf = await task.promise;
+    const pages = pdf.numPages;
+    if (width > 767) expect(pages).toBeGreaterThan(1);
+    const text: string[] = [];
+    for (let index = 1; index <= pages; index++) {
+      const pdfPage = await pdf.getPage(index);
+      expect(pdfPage.view[2]).toBeLessThan(pdfPage.view[3]);
+      text.push((await pdfPage.getTextContent()).items.map((item) => 'str' in item ? item.str : '').join(' '));
+    }
+    const content = text.join(' ');
+    expect(content).toContain('모아빌라 전체 입금 내역');
+    expect(content).toContain('16건');
+    expect(content).toContain('2025-12-01');
+    expect(content).not.toContain('2026-09-21');
+    expect(content).not.toContain('2026-10-01');
+    await task.destroy();
+    if (width > 767) {
+      await report.getByRole('radio', {
+        name: '이미지 (PNG)',
+        exact: true
+      }).check();
+      await expect(report.getByRole('img', {
+        name: '이미지 1페이지 미리보기',
+        exact: true
+      })).toBeVisible({
+        timeout: 30000
+      });
+      const imageReady = page.waitForEvent('download');
+      await report.getByRole('button', {
+        name: '이미지 다운로드',
+        exact: true
+      }).click();
+      const images = await imageReady;
+      expect(images.suggestedFilename()).toMatch(pages > 1 ? /\.zip$/ : /\.png$/);
+      const bytes = new Uint8Array(await readFile((await images.path())!));
+      if (pages > 1) {
+        const files = Object.values(unzipSync(bytes));
+        expect(files).toHaveLength(pages);
+        for (const [index, bytes] of files.entries())
+          await testInfo.attach(`receipt-page-${index + 1}`, {
+            body: Buffer.from(bytes),
+            contentType: 'image/png'
+          });
+      } else {
+        expect(Array.from(bytes.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+        await images.saveAs(testInfo.outputPath('receipt-report.png'));
+      }
+      await page.keyboard.press('Escape');
+    } else {
+      await page.getByRole('banner').getByRole('link', {
+        name: '뒤로가기',
+        exact: true
+      }).click();
+    }
+    await expect(history).toBeVisible();
     await page.getByRole('combobox', {
       name: '입금 연도',
       exact: true
@@ -2100,6 +2318,59 @@ for (const width of [1440, 390]) {
       name: '입금 기록 5건',
       exact: true
     })).toBeVisible();
+    await receiptSearch.fill('2026-05');
+    await expect(history.getByRole('row')).toHaveCount(2);
+    await page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    }).click();
+    await report.getByRole('radio', {
+      name: 'PDF',
+      exact: true
+    }).check();
+    await expect(report.getByRole('img', {
+      name: 'PDF 1페이지 미리보기',
+      exact: true
+    })).toBeVisible({
+      timeout: 30000
+    });
+    await expect(report).toContainText('2026년');
+    await expect(report).toContainText('1건');
+    const filteredReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'PDF 다운로드',
+      exact: true
+    }).click();
+    const filteredDownload = await filteredReady;
+    const filteredTask = getDocument({
+      data: new Uint8Array(await readFile((await filteredDownload.path())!))
+    });
+    const filteredPdf = await filteredTask.promise;
+    const filteredPage = await filteredPdf.getPage(1);
+    const filteredText = (await filteredPage.getTextContent()).items.map((item) => 'str' in item ? item.str : '').join(' ');
+    expect(filteredText).toContain('2026-05-20');
+    expect(filteredText).not.toContain('2026-09-20');
+    await filteredTask.destroy();
+    if (width > 767) {
+      await page.keyboard.press('Escape');
+    } else {
+      await page.reload();
+      await expect(page.getByText('다운로드할 자료를 다시 선택해주세요', {
+        exact: true
+      })).toBeVisible();
+      await page.getByRole('banner').getByRole('link', {
+        name: '뒤로가기',
+        exact: true
+      }).click();
+      await expect(page.getByRole('combobox', {
+        name: '입금 연도',
+        exact: true
+      })).toContainText('2026년');
+      await expect(receiptSearch).toHaveValue('2026-05');
+      await expect(history.getByRole('row')).toHaveCount(2);
+    }
+    await receiptSearch.clear();
+    await expect(history.getByRole('row')).toHaveCount(6);
     await page.getByRole('combobox', {
       name: '입금 연도',
       exact: true
@@ -2666,7 +2937,9 @@ for (const width of [1440]) {
     await expect(summary.getByRole('article', {
       name: '당월 전체 입금액 184,178원'
     })).toBeVisible();
-    await expect(summary).toContainText('기타 입금 2건');
+    await expect(summary.getByRole('heading')).toHaveCount(0);
+    await expect(summary).not.toContainText('기타 입금 2건');
+    await expect(page.getByText(/명단의 이름·세대와 일치하는 입금|미수금 잔액을 월별로 확인/)).toHaveCount(0);
     if (width < 768) {
       const cards = summary.getByRole('article');
       const first = await cards.nth(0).boundingBox();
@@ -2745,7 +3018,7 @@ test('통장 입금과 월별 수납은 PC에서 목록을 유지한 모달로 �
   });
   await page.goto(transactions);
   await page.getByRole('table', {
-    name: '통장 거래',
+    name: '통장 거래 내역',
     exact: true
   }).getByRole('row').filter({
     hasText: '김모아'
@@ -2910,7 +3183,7 @@ for (const width of [1440, 320]) {
       await expect(page).toHaveURL(`${transactions}?month=2026-09`);
       await page.reload();
       await expect(page.getByRole('table', {
-        name: '통장 거래',
+        name: '통장 거래 내역',
         exact: true
       }).getByRole('row').filter({
         hasText: '42,001원'
@@ -2921,7 +3194,7 @@ for (const width of [1440, 320]) {
     await expect(page).toHaveURL(listUrl);
     await page.reload();
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     const manual = table.getByRole('row').filter({
@@ -2938,6 +3211,7 @@ for (const width of [1440, 320]) {
       name: '수납 확정',
       exact: true
     }).click();
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
     await page.getByRole('dialog', {
       name: '이 내용으로 반영할까요?',
       exact: true
@@ -3064,7 +3338,7 @@ for (const width of [1440, 390]) {
     const second = (await excelButton.boundingBox())!;
     expect(width > 767 ? second.x - first.x - first.width : second.y - first.y - first.height).toBeGreaterThanOrEqual(11);
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     await expect(table).not.toContainText('5,001원');
@@ -3463,7 +3737,7 @@ for (const width of [1440, 390]) {
     await page.goto(`${base}/transactions`);
     await page.reload();
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     await expect(table).toContainText('수리비');await expect(table).toContainText('동별 입금');

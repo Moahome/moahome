@@ -25,6 +25,8 @@ import com.moahome.server.payment.repo.*;
 
 @Service
 public class CumulativePaymentService {
+	private final PaymentRefundRepository refunds;
+
 	private final PaymentRepository payments;
 
 	private final PaymentAllocationRepository allocations;
@@ -50,7 +52,9 @@ public class CumulativePaymentService {
 	    @Lazy PaymentTextSecurity security, Clock clock,
 	    OpeningBalanceBatchRepository openingBatches,
 	    OpeningBalanceItemRepository openingItems,
-	    CreditApplicationRepository creditApplications) {
+	    CreditApplicationRepository creditApplications, PaymentRefundRepository refunds) {
+
+		this.refunds = refunds;
 		this.payments = payments;
 		this.allocations = allocations;
 		this.events = events;
@@ -125,6 +129,9 @@ public class CumulativePaymentService {
 			}
 		}
 		creditApplications.flush();
+		// 환급한 금액은 다음 청구가 생성되어도 다시 충당하지 않습니다.
+		refunds.findByPropertyIdAndStatus(property, "ACTIVE").forEach(r ->
+			used.merge(r.getPaymentId(), r.getAmount(), BigDecimal::add));
 		for (var payment : receipts) {
 			var left = payment.getAmount().subtract(used.getOrDefault(payment.getId(), BigDecimal.ZERO));
 			if (left.signum() <= 0)

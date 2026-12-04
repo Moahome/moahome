@@ -17,11 +17,11 @@
 
   .filters {
     display: grid;
-    grid-template-columns: minmax(0, 280px) minmax(0, 220px) minmax(0, 160px) auto;
+    grid-template-columns: minmax(215px, 1fr) minmax(180px, 1fr) minmax(120px, 1fr);
     justify-content: start;
-    align-items: end;
+    align-items: center;
     gap: 12px;
-    width: fit-content;
+    width: min(100%, 840px);
     max-width: 100%;
     padding: 16px;
     background: var(--card);
@@ -32,9 +32,6 @@
       min-width: 0;
     }
 
-    > button {
-      justify-self: start;
-    }
   }
 
   .notice {
@@ -109,10 +106,6 @@
       grid-template-columns: minmax(0, 1fr);
       width: 100%;
 
-      > button[type='submit'] {
-        justify-self: stretch;
-        width: 100%;
-      }
     }
 
     .summary {

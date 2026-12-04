@@ -167,7 +167,7 @@ Workspace에 `accounts:[{id,bankName,last4,alias,isPrimary,status}]`를 추가�
 
 동별 이동 요청은 `Selection.transferAllocations` 또는 `POST /transfers/from-transaction`의 `allocations`에 `[{buildingId,amount}]`를 보냅니다. 기존 이체의 미설정 이동금액은 `POST /transfers/{id}/allocations`의 `{allocations}`로 확정합니다. 같은 대상의 활성 동·양수 정수 원·중복 없는 동·이체 전액 합계를 검증합니다. 동일 배분의 재시도는 허용하고 이미 확정한 다른 배분은 `BANK_TRANSFER_ALLOCATION_CONFLICT`로 거부합니다. 기존 필드 생략 요청은 호환하지만 동이 있는데 미설정한 이체는 잔고 pending에 표시합니다. 양쪽 Workspace 행과 후속 상대 원본 미리보기는 `transferAllocations`를 반환합니다. Entry의 `transactionId`는 상세 이동용 실제 원본 ID이며 파생 Entry ID와 구분합니다.
 
-2026-11-07 동별 이체 한도: 저장 시 관리대상 잠금 안에서 기존 통장×동 원장을 재조회합니다. 입금 원본에서 설정해도 출금 통장의 소유금을 검증합니다. 보유금이 미확정이면 `BANK_TRANSFER_BALANCE_REQUIRED`(409), 한도 초과는 `BANK_TRANSFER_BALANCE_EXCEEDED`(409)이며 해당 요청 전체를 롤백합니다. 같은 배분의 재시도와 후속 상대 원본 대사는 기존 한도를 다시 소모하지 않습니다. 일반 지출의 확정 API에는 이 제한을 적용하지 않습니다. 은행 원본 이체 화면은 기존 잔고 API의 이체월~현재월 범위를 사용하고 수동 이체는 위 transfer-funds API로 통장 전체 한도까지 조회합니다. 한도 자체를 저장하는 테이블은 추가하지 않습니다. 업무 기준은 [다중 통장 운영](../domain/domainRules.md#다중-통장-운영)을 따릅니다.
+2026-11-07 동별 이체 한도: 저장 시 관리대상 잠금 안에서 기존 통장×동 원장을 재조회합니다. 입금 원본에서 설정해도 출금 통장의 소유금을 검증합니다. 보유금이 미확정이면 `BANK_TRANSFER_BALANCE_REQUIRED`(409), 한도 초과는 `BANK_TRANSFER_BALANCE_EXCEEDED`(409)이며 해당 요청 전체를 롤백합니다. 같은 배분의 재시도와 후속 상대 원본 대사는 기존 한도를 다시 소모하지 않습니다. 일반 지출의 확정 API에는 이 제한을 적용하지 않습니다. 은행 원본 이체 화면은 기존 잔고 API의 이체월~현재월 범위를 사용하고 수동 이체는 위 transfer-funds API로 통장 전체 한도까지 조회합니다. 한도 자체를 저장하는 테이블은 추가하지 않습니다. 업무 기준은 [다중 통장 운영](../domain/domainRules.md#다중-통장-운영-2026-10-18)을 따릅니다.
 
 `Selection.transfer`는 선택 입력이며 생략·null은 `false`로 처리합니다. 일반 입출금과 이전 클라이언트의 multipart 요청을 허용하되 명시한 `true`는 유지하고, 잘못된 boolean 값이나 다른 요청 필드의 검증을 완화하지 않습니다.
 
@@ -367,7 +367,7 @@ manualExpenseIds는 MANUAL 지출만 허용합니다. 삭제자·시각을 기�
 
 ## 수동 지출과 은행 출금 연결 (2026-11-27)
 
-상태: **코드 구현, 운영 미배포**. 업무 기준은 [도메인 확정 정책](../domain/domainRules.md#수동-지출과-은행-출금-연결-2026-11-27)이며 [Client](../../client/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)·[Server](../../server/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)에서 화면·트랜잭션을 구분합니다.
+상태: **코드 구현, 운영 미배포**. 업무 기준은 [도메인 확정 정책](../domain/domainRules.md#수동-지출과-은행-출금-연결-2026-11-27-사용자-확정)이며 [Client](../../client/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)·[Server](../../server/docs/bankingManagement.md#수동-지출-은행-연결-2026-11-27)에서 화면·트랜잭션을 구분합니다.
 
 - `POST /api/properties/{propertyId}/banking/transactions/{id}/manual-expense`: `{expenseId: UUID}` → 최신 Workspace, `Cache-Control: no-store`. `{id}`는 실제 저장된 은행 출금 원본 ID입니다. ADMIN / MANAGER·현재 관리대상 권한을 서버에서 검사합니다.
 - `/import`의 `selection.rows[]`는 선택 `manualExpenseId`를 받습니다. 이 필드는 출금에만 허용하고 `expense`, 입금 분류, 이체 선택·상대 통장·배분과 함께 지정할 수 없습니다. 서버는 파일을 다시 읽어 실제 원본을 확인하고 저장·연결을 선택 전체와 한 트랜잭션으로 처리합니다.
@@ -382,3 +382,21 @@ manualExpenseIds는 MANUAL 지출만 허용합니다. 삭제자·시각을 기�
 응답 유실·화면 이탈은 실패로 단정하지 않고 Workspace의 은행 원본과 `expense.id`를 확인하거나 같은 쌍으로 재시도합니다. 연결된 원본 삭제 후 늦게 도착한 연결 요청은 최신 결과만 반환하고 원본·연결을 되살리지 않습니다. 같은 파일·같은 연결 선택의 업로드 재시도도 원본 키와 연결 감사를 확인합니다. 삭제 뒤 재업로드를 새 거래로 만드는 기존 일반 업로드와 구분하며, 연결 요청의 자동 복원은 하지 않습니다.
 
 원본 선택 삭제는 삭제 감사와 MANUAL 지출의 연결 해제를 원자적으로 수행합니다. 기존 지출·동별 배분·외부 회수는 유지합니다. 수동 지출 ID를 함께 삭제 요청에 넣어 연결 중 삭제 차단을 우회할 수 없으며 전체를 거부합니다. 별도 연결 해제 API와 이미 확정된 두 지출의 병합 API는 제공하지 않습니다.
+
+## 관리비 과납 환급
+
+관리자 권한으로 실제 확정 세대 입금의 현재 미사용액을 실제 은행 출금에 연결합니다. 비용 Expense는 생성하지 않습니다.
+
+- `GET /api/properties/{propertyId}/payments/refunds/candidates?date=YYYY-MM-DD`: 출금일까지 입금된 CONFIRMED HOUSEHOLD 후보. `paymentId, unitId, label, payer, date, amount, available, refunded` 배열. 금액은 원 단위 문자열이며 `available = 원입금액 − 모든 ACTIVE 충당 − 모든 ACTIVE 환급`. 현재 미사용액 기준이므로 미래 청구에 이미 충당된 금액도 반환할 수 없습니다.
+- `POST /api/properties/{propertyId}/payments/refunds/match`: 조회용 본문 `{ date, amount, payer }`로 자동 매칭 제안을 읽습니다. 이름을 URL에 넣지 않으며 저장·충당·환급 차감은 하지 않습니다. 응답 `{ propertyId, status, candidate }`의 status는 `MATCHED / NO_MATCH / AMOUNT_MISMATCH / AMBIGUOUS`이며 MATCHED일 때만 기존 Candidate 구조의 candidate 한 건을 반환합니다. 이름은 기존 NFC·공백 제거 정규화로 완전 일치하고, 후보의 현재 `available`이 출금액과 정확히 같은 경우에만 매칭합니다. 다른 세대의 동명이인 이력이 있거나 정확 일치 원입금이 여러 건이면 AMBIGUOUS로 처리합니다. 현재 미사용액이 없는 입금·출금일 이후 입금은 제외합니다.
+- `POST /api/properties/{propertyId}/payments/refunds/automatic`: 기존 Create와 같은 `{ id, transactionId, paymentId }` 본문을 사용합니다. 관리자가 환급으로 분류한 출금만 확정하며, 잠금 아래 충당을 갱신한 후 저장된 실제 출금의 이름·날짜·금액으로 재매칭합니다. 현재 자동 후보가 제출한 paymentId와 다르면 `PAYMENT_REFUND_MATCH_CHANGED`로 전체 롤백합니다. 미리보기의 이름·금액을 저장 근거로 신뢰하지 않습니다. 이미 저장한 동일 UUID·출금·원입금은 최신 후보가 소진됐더라도 저장 결과를 반환하고, 취소된 동일 요청은 재활성하지 않습니다.
+- `POST /api/properties/{propertyId}/payments/refunds`: `{ id: 요청UUID, transactionId: 실제출금UUID, paymentId: 원입금UUID }`. 출금 전액을 연결합니다. 원입금보다 앞선 출금·미래 출금·관리 시작 전 출금·비용/이체로 이미 분류된 출금·다른 관리대상 원본은 거부합니다. 확정 전에 현재 미납에 먼저 충당하고 잔액을 재검증합니다.
+- `POST /api/properties/{propertyId}/payments/refunds/{id}/cancel`: 연결을 취소하고 가용 선입금 복구 후 미납에 재충당합니다. 은행 송금·원입금 원본은 유지합니다.
+
+변경 응답은 `{ id, paymentId, unitId, buildingId: UUID|null, bankTransactionId, accountId, date, amount, status: ACTIVE|CANCELED }`. 재시도는 같은 UUID와 동일 본문을 보냅니다. 동일 UUID의 다른 본문은 `PAYMENT_REQUEST_CONFLICT`, 취소된 UUID 재전송은 CANCELED 결과를 반환하며 되살리지 않습니다. 새 작업은 새 UUID를 사용합니다. 취소도 반복 호출에 안전합니다. 응답 유실·타임아웃은 실패 확정이 아니며 동일 요청을 재시도해 결과를 확인합니다. 모든 응답은 no-store입니다.
+
+은행 업로드 `Selection`은 일반 지출 대신 `{ id: 미리보기행UUID, refundPaymentId: 원입금UUID, refundRequestId: 요청UUID }`로 지정할 수 있습니다. 자동 매칭으로 채운 선택은 `automaticRefund:true`를 함께 보내며 서버에서 실제 원본을 재매칭합니다. expense/manualExpenseId/이체/입금 분류와 혼합하지 않습니다. 파일 저장과 환급 연결은 같은 트랜잭션으로 성공·롤백됩니다. 같은 파일·선택의 재시도는 은행 중복 키와 환급 UUID를 재사용합니다.
+
+관리대상 잠금, 활성 출금 UNIQUE와 지연 예산 검증으로 충당·환급의 동시 초과를 방지합니다. `PAYMENT_REFUND_EXCEEDS_AVAILABLE`은 잔액 초과, `PAYMENT_REFUND_CONFLICT`는 원본·분류 충돌, `PAYMENT_REFUND_ACTIVE`는 환급 연결이 남은 입금 취소입니다. 환급을 취소하기 전 원입금 취소·원본 삭제·비용/이체 중복 확정을 차단합니다.
+
+조회 시 Banking Workspace의 `row.expense`는 `category=관리비 환급, accountCode=102, accountName=미수금, accountResolved=true, refundPaymentId=원입금UUID`로 지출 내역에 표시하는 투영입니다. 실제 Expense 비용과 구분하며 손익 비용·분류 확인 후보에서 제외합니다. Payment Ledger에는 ACTIVE `refunds` 배열을 추가합니다. 미수·선입금 잔액은 해당 기준일까지 환급한 금액을 제외하고, 102 원장은 실제 환급일에 양수 반제 행을 표시합니다. 은행 잔액은 원본 출금을 한 번만 반영하며 동별 보유금에는 원입금의 확정 당시 귀속 동에서 차감합니다.

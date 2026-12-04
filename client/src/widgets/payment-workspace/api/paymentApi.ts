@@ -43,6 +43,12 @@ export function readLedger(value: PreviewLedger & PaymentLedgerIdentity, propert
     || !Array.isArray(credit.allocations) || credit.allocations.some((a) => !UUID.test(a.chargeId) || !/^[0-9]{1,15}$/.test(a.amount))))) {
     throw new ApiError(200, 'INVALID_RESPONSE', '기존 선납 응답을 확인할 수 없습니다.');
   }
+  if (value.refunds !== undefined && (!Array.isArray(value.refunds) || !value.refunds.every((r) => r && UUID.test(r.id)
+    && UUID.test(r.paymentId) && UUID.test(r.unitId) && UUID.test(r.bankTransactionId) && UUID.test(r.accountId)
+    && (r.buildingId === null || UUID.test(r.buildingId)) && isPreviewDate(r.date)
+    && typeof r.amount === 'string' && /^[0-9]{1,15}$/.test(r.amount) && BigInt(r.amount) > BigInt(0) && r.status === 'ACTIVE'
+    && value.payments.some((p) => p.id === r.paymentId && p.unitId === r.unitId && p.status === 'CONFIRMED'))))
+    throw new ApiError(200, 'INVALID_RESPONSE', '환급 응답을 확인할 수 없습니다.');
   const ids = new Set(value.units.map((u) => u.id));
   if (value.charges.some((c) => !ids.has(c.unitId)) || value.payments.some((p) => p.unitId && !ids.has(p.unitId))
     || value.openingCredits?.some((c) => !ids.has(c.unitId))) {
@@ -125,6 +131,7 @@ export function paymentError(error: unknown): string {
     PAYMENT_ALLOCATION_INVALID: '청구 잔액이 변경됐거나 반영할 수 없는 청구가 포함됐어요. 최신 금액을 확인해주세요.',
     PAYMENT_DUPLICATE_REVIEW_REQUIRED: '같은 수동 수납이 있어요. 기존 수납에 연결하거나 별도 입금 사유를 입력해주세요.',
     PAYMENT_REQUEST_CONFLICT: '이미 처리한 요청과 내용이 달라요. 최신 내역을 확인해주세요.',
+    PAYMENT_REFUND_ACTIVE: '환급한 입금은 환급 연결을 먼저 취소해주세요.',
     PAYMENT_STATE_CONFLICT: '입금 상태가 변경됐어요. 최신 내역을 확인해주세요.',
     PAYMENT_LINK_CONFLICT: '연결할 수 없어요. 계좌·입금일·금액·세대와 기존 연결 여부를 확인해주세요.',
     PAYMENT_DELETE_NOT_ALLOWED: '확정 수납은 먼저 취소해주세요. 은행 미연결 수동 입금은 취소 후 삭제할 수 있어요.',

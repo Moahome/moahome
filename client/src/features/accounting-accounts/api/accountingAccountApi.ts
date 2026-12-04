@@ -6,7 +6,9 @@ import type {
   AccountingAccountsWorkspace,
   CreateAccountingAccountRequest,
   CreateAccountingAccountResponse,
-  EditAccountingAccountRequest
+  EditAccountingAccountRequest,
+  ExpenseReviewOptions,
+  ReviewAccountingExpenseRequest
 } from './accountingAccountApiTypes';
 import {
   ACCOUNT_GROUP_LABELS,
@@ -92,4 +94,30 @@ export async function getAccountingAccountHistory(propertyId: string, id: string
   }
 
   return value;
+}
+
+const expenseReviews = (propertyId: string, expenseId: string) => `/api/properties/${propertyId}/accounting/expenses/${expenseId}/reviews`;
+
+/** 세부 출금에서 현재 비용 과목과 정정 버전을 같은 응답으로 확인합니다. */
+export async function getExpenseReviewOptions(propertyId: string, expenseId: string, signal?: AbortSignal) {
+  const value = await authenticatedAPI<ExpenseReviewOptions>({
+    url: expenseReviews(propertyId, expenseId),
+    signal
+  });
+  if (!value || !revision(value.revision) || !(value.currentCode === null || /^\d{3}$/.test(value.currentCode))
+    || !Array.isArray(value.accounts) || value.accounts.some((row) => !row || !isPropertyId(row.id)
+      || !/^8\d{2}$/.test(row.code) || typeof row.name !== 'string' || !row.name.trim())) {
+    throw new ApiError(200, 'INVALID_RESPONSE', '지출 계정과목을 확인할 수 없습니다.');
+  }
+
+  return value;
+}
+
+/** 손익 확인과 지출 상세에서 같은 원천 정정 요청을 사용합니다. */
+export async function reviewAccountingExpense(propertyId: string, expenseId: string, request: ReviewAccountingExpenseRequest) {
+  await authenticatedAPI<void>({
+    method: 'POST',
+    url: expenseReviews(propertyId, expenseId),
+    data: request
+  });
 }

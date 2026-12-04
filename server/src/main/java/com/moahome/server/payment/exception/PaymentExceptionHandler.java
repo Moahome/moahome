@@ -3,8 +3,9 @@ package com.moahome.server.payment.exception;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.moahome.server.common.error.BusinessExceptionHandler;
 import com.moahome.server.payment.controller.PaymentController;
+import com.moahome.server.payment.controller.PaymentRefundController;
 
-@RestControllerAdvice(assignableTypes = {PaymentController.class})
+@RestControllerAdvice(assignableTypes = {PaymentController.class, PaymentRefundController.class})
 public class PaymentExceptionHandler extends BusinessExceptionHandler {
 
 	public PaymentExceptionHandler() {

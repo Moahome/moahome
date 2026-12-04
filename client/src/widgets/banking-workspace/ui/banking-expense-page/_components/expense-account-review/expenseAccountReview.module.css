@@ -1,0 +1,23 @@
+.editor {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+  > p {
+    color: var(--sub-text);
+    font-size: 14px;
+
+    &[role='alert'] {
+      color: var(--danger);
+    }
+  }
+
+  > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

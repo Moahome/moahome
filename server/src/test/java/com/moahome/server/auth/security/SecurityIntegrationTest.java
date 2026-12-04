@@ -93,6 +93,7 @@ import com.moahome.server.membership.service.ResidentJoinCodeService;
 import com.moahome.server.payment.service.CumulativePaymentService;
 import com.moahome.server.payment.service.PayerMatchService;
 import com.moahome.server.payment.service.PaymentService;
+import com.moahome.server.payment.service.PaymentRefundService;
 import com.moahome.server.property.dto.BasicInfoRequest;
 import com.moahome.server.property.dto.ManagedPropertiesResponse;
 import com.moahome.server.property.dto.ManagementPropertyResponse;
@@ -243,6 +244,9 @@ class SecurityIntegrationTest {
 
 	@MockitoBean
 	private ResidentJoinCodeService residentJoinCodes;
+
+	@MockitoBean
+	private PaymentRefundService paymentRefunds;
 
 	@MockitoBean
 	private PaymentService payments;

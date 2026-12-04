@@ -289,6 +289,9 @@
     background: color-mix(in srgb, var(--foreground) 35%, transparent);
   }
 
+}
+
+.action-content {
   h2 {
     margin-bottom: 14px;
     font-size: 18px;
@@ -304,5 +307,14 @@
   .actions {
     margin-top: 20px;
     justify-content: flex-end;
+  }
+}
+
+.details {
+  display: grid;
+  gap: 20px;
+
+  &[hidden] {
+    display: none;
   }
 }

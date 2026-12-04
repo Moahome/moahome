@@ -227,6 +227,24 @@ export function useBankingImport({
         continue;
       }
       if (row.direction === 'EXPENSE') {
+        const refundDraft = expenseDraft(row);
+        if (refundDraft.accountCode === '102') {
+          if (!refundDraft.refundPaymentId || !refundDraft.refundRequestId) {
+            setEditingId(row.id);
+            notify('환급할 원입금을 선택해주세요.');
+
+            return;
+          }
+          rows.push({
+            id: row.id,
+            refundPaymentId: refundDraft.refundPaymentId,
+            refundRequestId: refundDraft.refundRequestId,
+            ...(refundDraft.automaticRefund ? {
+              automaticRefund: true
+            } : {})
+          });
+          continue;
+        }
         const manualExpenseId = manualExpenseLinks[row.id];
         if (manualExpenseId && manualExpenseId !== NEW_EXPENSE_CHOICE) {
           if (rows.some((item) => item.manualExpenseId === manualExpenseId)) {
@@ -330,7 +348,7 @@ export function useBankingImport({
         queryKey: ['billing', session.data?.id, propertyId]
       });
       // 이체·지출 연결은 잔고뿐 아니라 원장·미지급의 원본 상세 경로도 바꾸므로 함께 갱신합니다.
-      for (const key of ['banking-balances', 'monthly-settlement', 'dashboard', 'income-statement', 'account-ledger', 'payables']) {
+      for (const key of ['banking-balances', 'monthly-settlement', 'dashboard', 'income-statement', 'account-ledger', 'payables', 'refund-candidates']) {
         void cache.invalidateQueries({
           queryKey: [key, session.data?.id, propertyId]
         });

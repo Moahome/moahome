@@ -35,6 +35,8 @@ import com.moahome.server.resident.service.ResidentListService;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class PaymentService {
+	private final PaymentRefundRepository refunds;
+
 	private final ManagementAccessService access;
 
 	private final ResidentListService residents;
@@ -87,7 +89,9 @@ public class PaymentService {
 	    OpeningBalanceBatchRepository openingBatches, OpeningBalanceItemRepository openingItems,
 	    CreditApplicationRepository creditApplications,
 	    IncomeAllocationService incomeAllocationService,
-	    IncomeAllocationRepository incomeAllocations, PayerMatchService payerMatches) {
+	    IncomeAllocationRepository incomeAllocations, PayerMatchService payerMatches, PaymentRefundRepository refunds) {
+
+		this.refunds = refunds;
 		this.access = access;
 		this.residents = residents;
 		this.properties = properties;
@@ -268,7 +272,8 @@ public class PaymentService {
 		    .toList();
 		return new PaymentResponse.Ledger(property, today(), accountRows, unitRows, chargeRows, paymentRows, List.of(),
 		    openingRows, current.values().stream().map(b -> new PaymentResponse.Building(b.getId(), b.getName()))
-		        .sorted(Comparator.comparing(element -> element.label())).toList());
+		        .sorted(Comparator.comparing(element -> element.label())).toList(),
+		    refunds.findByPropertyIdAndStatus(property, "ACTIVE").stream().map(PaymentRefundResponse::from).toList());
 	}
 
 	private PaymentResponse.Payment response(Payment p, List<PaymentAllocation> applied,
@@ -616,6 +621,8 @@ public class PaymentService {
 	public PaymentResponse.Ledger cancel(UUID user, UUID property, UUID id, String reason) {
 		lock(user, property);
 		var p = requirePayment(property, id);
+		if (refunds.findByPropertyIdAndStatus(property, "ACTIVE").stream().anyMatch(r -> r.getPaymentId().equals(id)))
+			throw new PaymentException("PAYMENT_REFUND_ACTIVE");
 		if ("CANCELED".equals(p.getStatus()))
 			return ledger(user, property);
 		var at = now();

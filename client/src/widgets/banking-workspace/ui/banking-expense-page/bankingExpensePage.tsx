@@ -17,6 +17,7 @@ import {
   getExpenseAccountLabel
 } from '@/entities/banking';
 import { useSession } from '@/entities/session';
+import { useManagementContext } from '@/features/enter-service';
 import { formatWon } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/button';
 
@@ -45,8 +46,12 @@ import {
   sortExpenseLabels
 } from '../../model/expenseAllocation';
 import { TransferDetail } from '../_components/transfer-detail/transferDetail';
+import { Dropdown } from '@/shared/ui/form-controls';
+import { ExpenseTransactionSummary } from '../_components/expense-transaction-summary/expenseTransactionSummary';
+import { BankRefund } from '../_components/bank-refund/bankRefund';
 import { ManualExpenseLink } from '../_components/manual-expense-link/manualExpenseLink';
 import { getManualExpenseLinkCandidates } from '../../model/manualExpenseLink';
+import { ExpenseAccountReview } from './_components/expense-account-review/expenseAccountReview';
 import styles from './bankingExpensePage.module.css';
 
 /** PC 모달과 모바일 상세에서 같은 원본·확정 지출을 조회하고 저장 중에는 닫기를 막습니다. */
@@ -62,6 +67,7 @@ export function BankingExpensePage({
   onClose?: () => void;
 }) {
   const session = useSession();
+  const management = useManagementContext(session.data?.id, propertyId, false);
   const propertyScope = capturePropertyQueryScope(session.data?.id, propertyId);
   const cache = useQueryClient();
   const queryKey = ['banking-workspace', session.data?.id, propertyId];
@@ -74,6 +80,7 @@ export function BankingExpensePage({
     retry: false,
     gcTime: 0
   });
+  const [refundSelected, setRefundSelected] = useState(false);
   const [transferSelected, setTransferSelected] = useState(false);
   const [edited, setEdited] = useState<ExpenseDraft | null>(null);
   const [separateExpense, setSeparateExpense] = useState(false);
@@ -81,14 +88,17 @@ export function BankingExpensePage({
   const busyRef = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [editingAccount, setEditingAccount] = useState(false);
 
-  function present(content: ReactNode) {
+  function present(content: ReactNode, refundMode = false) {
     if (presentation === 'page')
       return (
         <section
           className={styles.page}
+          data-refund={refundMode}
         >
           <ListHeader
+            className={styles['page-header']}
             menu={'통장 관리'}
             title={'지출 상세'}
             titleId={'expense-title'}
@@ -96,6 +106,7 @@ export function BankingExpensePage({
           />
           <div
             className={styles.body}
+            data-refund={refundMode}
           >
             {content}
           </div>
@@ -105,6 +116,7 @@ export function BankingExpensePage({
     return (
       <ClientModal
         className={styles.modal}
+        data-refund={refundMode}
         aria-labelledby={'expense-title'}
         onClose={() => onClose?.()}
         busy={busy}
@@ -113,14 +125,22 @@ export function BankingExpensePage({
         <header
           className={styles.header}
         >
+          {refundMode && <span
+            className={styles['header-icon']}
+                         >
+            <ServiceIcon
+              name={'coins'}
+              size={26}
+            />
+          </span>}
           <div>
             <p>
-              통장 관리
+              {refundMode ? '통장 관리 › 지출 내역' : '통장 관리'}
             </p>
             <h2
               id={'expense-title'}
             >
-              지출 상세
+              {refundMode ? '거래 상세' : '지출 상세'}
             </h2>
           </div>
           <ModalCloseButton
@@ -131,6 +151,7 @@ export function BankingExpensePage({
         </header>
         <div
           className={styles.body}
+          data-refund={refundMode}
         >
           {content}
         </div>
@@ -177,6 +198,12 @@ export function BankingExpensePage({
       </section>
     );
   const draft = edited ?? createExpenseDraft(row, workspace.data);
+  const savedRefundId = row.expense?.refundPaymentId ? row.expense.id : undefined;
+  // 환급 입력 중에만 원입금 선택 화면을 열고 확정된 거래는 일반 지출 상세에서 확인합니다.
+  const editingRefund = refundSelected && !row.expense;
+  const refundView = editingRefund || Boolean(savedRefundId);
+  const canReviewAccount = management.data?.role === 'ADMIN' && Boolean(row.expense)
+    && row.status === 'CONFIRMED' && !refundView && row.expense?.accountCode !== '103';
   const hasManualCandidate = getManualExpenseLinkCandidates(row, workspace.data.rows).length > 0;
 
   async function confirm() {
@@ -216,6 +243,7 @@ export function BankingExpensePage({
   }
 
   const expenseName = row.expense?.category ?? row.payer;
+  const accountAction = row.expense?.accountCode ? '과목 변경' : '과목 지정';
   const originalDetails = [
     {
       label: '계정과목',
@@ -243,33 +271,55 @@ export function BankingExpensePage({
     }
   ] as const;
 
+  const processingControl = row.expense ? null : (
+    <Dropdown
+      label={editingRefund ? undefined : '출금 처리'}
+      aria-label={editingRefund ? '출금 처리' : undefined}
+      value={refundSelected ? 'REFUND' : 'EXPENSE'}
+      options={[{
+        value: 'EXPENSE',
+        label: '일반 지출'
+      }, {
+        value: 'REFUND',
+        label: '관리비 환급'
+      }]}
+      disabled={busy}
+      onChange={(value) => setRefundSelected(value === 'REFUND')}
+    />
+  );
+
   return present(
     <>
-      <header
-        className={styles['expense-header']}
-      >
-        <span
-          className={styles['expense-icon']}
-          aria-hidden={'true'}
+      {editingRefund ? (
+        <ExpenseTransactionSummary
+          row={row}
+        />
+      ) : <>
+        <header
+          className={styles['expense-header']}
         >
-          <ServiceIcon
-            name={'building'}
-            size={30}
-          />
-        </span>
-        <div
-          className={styles['expense-title']}
-        >
-          <h3>
-            {expenseName}
-          </h3>
-          {expenseName !== row.payer && (
+          <span
+            className={styles['expense-icon']}
+            aria-hidden={'true'}
+          >
+            <ServiceIcon
+              name={'building'}
+              size={30}
+            />
+          </span>
+          <div
+            className={styles['expense-title']}
+          >
+            <h3>
+              {expenseName}
+            </h3>
+            {expenseName !== row.payer && (
             <p>
               {row.payer}
             </p>
-          )}
-        </div>
-        {row.expense && (
+            )}
+          </div>
+          {row.expense && (
           <span
             className={styles.status}
           >
@@ -277,189 +327,239 @@ export function BankingExpensePage({
               name={'check'}
               size={16}
             />
-            지출 확정 완료
+            {savedRefundId ? '환급 확정 완료' : '지출 확정 완료'}
           </span>
-        )}
-      </header>
-      <dl
-        className={styles['transaction-cards']}
-        aria-label={'거래 정보'}
-      >
-        {originalDetails.map((item) => (
-          <div
-            key={item.label}
-            data-kind={item.kind}
-          >
-            <dt>
-              <ServiceIcon
-                name={item.icon}
-                size={20}
-              />
-              {item.label}
-            </dt>
-            <dd>
-              {item.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+          )}
+        </header>
+        <dl
+          className={styles['transaction-cards']}
+          aria-label={'거래 정보'}
+        >
+          {originalDetails.map((item) => (
+            <div
+              key={item.label}
+              data-kind={item.kind}
+            >
+              <dt>
+                <ServiceIcon
+                  name={item.icon}
+                  size={20}
+                />
+                {item.label}
+              </dt>
+              <dd>
+                <span>
+                  {item.value}
+                </span>
+                {item.kind === 'account' && canReviewAccount && (
+                  <Button
+                    className={styles['account-edit']}
+                    variant={'outline'}
+                    tone={'neutral'}
+                    size={'sm'}
+                    iconOnly
+                    aria-label={accountAction}
+                    aria-expanded={editingAccount}
+                    title={accountAction}
+                    disabled={busy}
+                    onClick={() => setEditingAccount((open) => !open)}
+                  >
+                    <ServiceIcon
+                      name={'pen'}
+                      size={18}
+                    />
+                  </Button>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </>}
+      {editingAccount && canReviewAccount && row.expense && (
+        <ExpenseAccountReview
+          key={row.expense.id}
+          propertyId={propertyId}
+          expenseId={row.expense.id}
+          onBusyChange={setBusy}
+          onClose={() => setEditingAccount(false)}
+          onSaved={() => {
+            setEditingAccount(false);
+            setNotice('계정과목을 저장했어요.');
+          }}
+        />
+      )}
       {row.expense?.manualBankLinked && (
         <p>
           기존 수동 지출과 연결된 은행 출금입니다. 은행 원본을 삭제해도 기존 지출·동별 배분·회수 이력은 유지됩니다.
         </p>
       )}
-      <ManualExpenseLink
-        key={row.id}
+      {!refundView && (
+        <ManualExpenseLink
+          key={row.id}
+          propertyId={propertyId}
+          row={row}
+          rows={workspace.data.rows}
+          busy={busy}
+          onBusyChange={setBusy}
+          onLinked={() => setNotice('기존 지출에 연결했어요.')}
+        />
+      )}
+      {!refundView && processingControl}
+      {refundView && <BankRefund
+        key={row.expense?.id ?? row.id}
         propertyId={propertyId}
-        row={row}
-        rows={workspace.data.rows}
-        busy={busy}
+        transactionId={row.id}
+        date={row.date}
+        amount={row.amount}
+        payer={row.payer}
+        processing={processingControl}
+        savedId={savedRefundId}
         onBusyChange={setBusy}
-        onLinked={() => setNotice('기존 지출에 연결했어요.')}
-      />
-      {row.expense ? (
-        <>
-          {row.expense.mode !== 'PROPERTY' && (
-            <section
-              className={styles.confirmed}
-              aria-labelledby={'expense-allocation-title'}
-            >
-              <h4
-                id={'expense-allocation-title'}
-                className={styles['allocation-title']}
-              >
-                <ServiceIcon
-                  name={'building'}
-                  size={21}
-                />
-                동별 배분 내역
-              </h4>
-              <ul
-                className={styles['allocation-list']}
-                aria-label={'동별 배분 내역'}
-              >
-                {sortExpenseLabels(row.expense.allocations).map((part, index) => (
-                  <li
-                    key={part.buildingId ?? `external-${index}`}
-                  >
-                    <span
-                      className={styles['target-icon']}
-                      aria-hidden={'true'}
-                    >
-                      <ServiceIcon
-                        name={'building'}
-                        size={24}
-                      />
-                    </span>
-                    <div
-                      className={styles.target}
-                    >
-                      <strong>
-                        {part.label}
-                      </strong>
-                      {part.percentage && (
-                        <small>
-                          {`${Number(part.percentage)}%`}
-                        </small>
-                      )}
-                    </div>
-                    <strong
-                      className={styles.amount}
-                    >
-                      {formatWon(part.amount)}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-              {row.expense.note && (
-                <p
-                  className={styles.note}
-                >
-                  {row.expense.note}
-                </p>
-              )}
-            </section>
-          )}
-          {row.expense.mode === 'PROPERTY' && row.expense.note && (
-            <p
-              className={styles.note}
-            >
-              {row.expense.note}
-            </p>
-          )}
-        </>
-      )
-        : (
-          <>
-            {(workspace.data.accounts ?? []).filter((account) => account.status === 'ACTIVE').length > 1 && (
-              <label
-                className={styles.transfer}
-              >
-                <input
-                  type={'checkbox'}
-                  checked={false}
-                  disabled={busy}
-                  onChange={(event) => setTransferSelected(event.target.checked)}
-                />
-                계좌 이체
-              </label>
-            )}
-            <BankImportEditor
-              direction={'EXPENSE'}
-              expenseAccounts={workspace.data.expenseAccounts}
-              amount={row.amount}
-              receipt={{
-                kind: 'AUTO',
-                unitId: '',
-                category: '',
-                note: ''
-              }}
-              onReceiptChange={() => {}}
-              units={[]}
-              expense={draft}
-              buildings={workspace.data.buildings}
-              disabled={busy}
-              onExpenseChange={setEdited}
+                     />
+      }
+      {!refundView && row.expense && (
+      <>
+        {row.expense.mode !== 'PROPERTY' && (
+        <section
+          className={styles.confirmed}
+          aria-labelledby={'expense-allocation-title'}
+        >
+          <h4
+            id={'expense-allocation-title'}
+            className={styles['allocation-title']}
+          >
+            <ServiceIcon
+              name={'building'}
+              size={21}
             />
-            {hasManualCandidate && (
-              <label>
-                <input
-                  type={'checkbox'}
-                  checked={separateExpense}
-                  disabled={busy}
-                  onChange={(event) => setSeparateExpense(event.target.checked)}
-                />
-                기존 수동 지출과 서로 다른 지출임을 확인했습니다.
-              </label>
-            )}
-            {error && (
-              <p
-                role={'alert'}
+            동별 배분 내역
+          </h4>
+          <ul
+            className={styles['allocation-list']}
+            aria-label={'동별 배분 내역'}
+          >
+            {sortExpenseLabels(row.expense.allocations).map((part, index) => (
+              <li
+                key={part.buildingId ?? `external-${index}`}
               >
-                {error}
-              </p>
-            )}
-            <div
-              className={styles.actions}
-            >
-              <Button
-                disabled={busy || (hasManualCandidate && !separateExpense)}
-                loading={busy}
-                onClick={() => {
-                  void confirm();
-                }}
-              >
-                지출 확정
-              </Button>
-            </div>
-          </>
+                <span
+                  className={styles['target-icon']}
+                  aria-hidden={'true'}
+                >
+                  <ServiceIcon
+                    name={'building'}
+                    size={24}
+                  />
+                </span>
+                <div
+                  className={styles.target}
+                >
+                  <strong>
+                    {part.label}
+                  </strong>
+                  {part.percentage && (
+                  <small>
+                    {`${Number(part.percentage)}%`}
+                  </small>
+                  )}
+                </div>
+                <strong
+                  className={styles.amount}
+                >
+                  {formatWon(part.amount)}
+                </strong>
+              </li>
+            ))}
+          </ul>
+          {row.expense.note && (
+          <p
+            className={styles.note}
+          >
+            {row.expense.note}
+          </p>
+          )}
+        </section>
         )}
+        {row.expense.mode === 'PROPERTY' && row.expense.note && (
+        <p
+          className={styles.note}
+        >
+          {row.expense.note}
+        </p>
+        )}
+      </>
+      )}
+      {!refundView && !row.expense && (
+      <>
+        {(workspace.data.accounts ?? []).filter((account) => account.status === 'ACTIVE').length > 1 && (
+        <label
+          className={styles.transfer}
+        >
+          <input
+            type={'checkbox'}
+            checked={false}
+            disabled={busy}
+            onChange={(event) => setTransferSelected(event.target.checked)}
+          />
+          계좌 이체
+        </label>
+        )}
+        <BankImportEditor
+          direction={'EXPENSE'}
+          expenseAccounts={workspace.data.expenseAccounts}
+          amount={row.amount}
+          receipt={{
+            kind: 'AUTO',
+            unitId: '',
+            category: '',
+            note: ''
+          }}
+          onReceiptChange={() => {}}
+          units={[]}
+          expense={draft}
+          buildings={workspace.data.buildings}
+          disabled={busy}
+          onExpenseChange={setEdited}
+        />
+        {hasManualCandidate && (
+        <label>
+          <input
+            type={'checkbox'}
+            checked={separateExpense}
+            disabled={busy}
+            onChange={(event) => setSeparateExpense(event.target.checked)}
+          />
+          기존 수동 지출과 서로 다른 지출임을 확인했습니다.
+        </label>
+        )}
+        {error && (
+        <p
+          role={'alert'}
+        >
+          {error}
+        </p>
+        )}
+        <div
+          className={styles.actions}
+        >
+          <Button
+            disabled={busy || (hasManualCandidate && !separateExpense)}
+            loading={busy}
+            onClick={() => {
+              void confirm();
+            }}
+          >
+            지출 확정
+          </Button>
+        </div>
+      </>
+      )}
       {notice && (
         <Toast
           message={notice}
           onClose={() => setNotice('')}
         />
       )}
-    </>
+    </>, editingRefund
   );
 }

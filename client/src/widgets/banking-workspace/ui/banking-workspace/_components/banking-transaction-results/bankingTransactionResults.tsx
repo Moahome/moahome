@@ -16,7 +16,9 @@ import {
   Input
 } from '@/shared/ui/form-controls';
 import { DateRangePicker } from '@/shared/ui/date-range-picker';
+import { ServiceIcon } from '@/shared/ui/service-icon';
 import { Pagination } from '@/shared/ui/pagination';
+import { ListFilterCard } from '@/shared/ui/list-filter-card';
 import styles from './bankingTransactionResults.module.css';
 type Props = ReturnType<typeof useBankingWorkspace>['results'];
 
@@ -52,6 +54,7 @@ export function BankingTransactionResults({
   setDetail,
   busy,
   data,
+  transactionBalances,
   dateRange,
   accountId,
   notify,
@@ -88,6 +91,69 @@ export function BankingTransactionResults({
   processingContent,
   directionTabs
 }: Props) {
+  const showListFilters = view !== 'upload' && !preview;
+  const searchControl = (
+    <Input
+      aria-label={'거래 검색'}
+      placeholder={searchPlaceholder}
+      leadingIcon={showListFilters && (
+        <ServiceIcon
+          name={'search'}
+          size={18}
+        />
+      )}
+      value={search}
+      onChange={(event) => {
+        setSelection(null);
+        setSearch(event.target.value);
+        setPage(1);
+      }}
+    />
+  );
+  const pageSizeControl = (
+    <Dropdown
+      aria-label={'표시 개수'}
+      value={String(pageSize)}
+      options={BANKING_PAGE_SIZES.map((size) => ({
+        value: String(size),
+        label: `${size}개씩 보기`
+      }))}
+      onChange={(value) => {
+        setSelection(null);
+        setPageSize(Number(value));
+        setPage(1);
+      }}
+    />
+  );
+  const listFilter = view === 'transactions' ? (
+    <Dropdown
+      aria-label={'처리 상태'}
+      disabled={direction === 'CANCELED'}
+      value={status}
+      onChange={(value) => {
+        setSelection(null);
+        setStatus(value);
+        setPage(1);
+      }}
+      options={BANKING_STATUS_OPTIONS}
+    />
+  ) : view === 'expenses' && buildings.length > 0 ? (
+    <BuildingFilter
+      aria-label={'부담 동'}
+      value={building}
+      onChange={(value) => {
+        setSelection(null);
+        setBuilding(value);
+        setPage(1);
+      }}
+      buildings={buildings.map((b) => ({
+        value: b.id,
+        label: b.label
+      }))}
+      allValue={'ALL'}
+    />
+  ) : null;
+
   return (<>
     {(view !== 'upload' || preview) && (
       <>
@@ -108,51 +174,28 @@ export function BankingTransactionResults({
             status
           }}
         />
-        <div
-          className={styles.card}
-        >
-          {view !== 'expenses' && (
-            <FilterTabs
-              label={'입출금 필터'}
-              value={direction}
-              onChange={(value) => {
-                setSelection(null);
-                setDirection(value);
-                setStatus('ALL');
-                setProcessing('ALL');
-                setPage(1);
-              }}
-              items={directionTabs}
-            />
-          )}
-          <div
-            className={styles.filters}
-            data-preview={Boolean(preview)}
-            data-no-building-filter={view === 'expenses' && buildings.length === 0}
-          >
-            {!preview && (
+        {showListFilters && (
+          <ListFilterCard
+            label={view === 'expenses' ? '지출 조회 조건' : '거래 조회 조건'}
+            period={(
               <DateRangePicker
                 value={dateRange}
                 onChange={changeDateRange}
-                referenceDate={data.asOf}
                 label={'조회 기간'}
                 labelHidden
+                variant={'text'}
                 disabled={busy}
               />
             )}
-            <Input
-              aria-label={'거래 검색'}
-              placeholder={searchPlaceholder}
-              value={search}
-              onChange={(event) => {
-                setSelection(null);
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            {!preview && view !== 'upload' && (
+            scope={(
               <Dropdown
                 aria-label={'조회 통장'}
+                leadingIcon={(
+                  <ServiceIcon
+                    name={'bank'}
+                    size={18}
+                  />
+                )}
                 value={accountId}
                 disabled={busy}
                 options={[{
@@ -176,37 +219,34 @@ export function BankingTransactionResults({
                 }}
               />
             )}
-            {view === 'transactions' && !preview && (
-              <Dropdown
-                aria-label={'처리 상태'}
-                disabled={direction === 'CANCELED'}
-                value={status}
-                onChange={(value) => {
-                  setSelection(null);
-                  setStatus(value);
-                  setPage(1);
-                }}
-                options={BANKING_STATUS_OPTIONS}
-              />
-            )}
-            {view === 'expenses' && (
-              <BuildingFilter
-                aria-label={'부담 동'}
-                value={building}
-                onChange={(value) => {
-                  setSelection(null);
-                  setBuilding(value);
-                  setPage(1);
-                }}
-                buildings={buildings.map((b) => ({
-                  value: b.id,
-                  label: b.label
-                }))}
-                allValue={'ALL'}
-              />
-            )}
-
-            {preview && (
+            search={searchControl}
+            filter={listFilter}
+            pageSize={pageSizeControl}
+            divided
+          />
+        )}
+        <div
+          className={styles.card}
+        >
+          {view !== 'expenses' && (
+            <FilterTabs
+              label={'입출금 필터'}
+              value={direction}
+              onChange={(value) => {
+                setSelection(null);
+                setDirection(value);
+                setStatus('ALL');
+                setProcessing('ALL');
+                setPage(1);
+              }}
+              items={directionTabs}
+            />
+          )}
+          {preview && (
+            <div
+              className={styles['upload-filters']}
+            >
+              {searchControl}
               <Dropdown
                 aria-label={'처리 내용'}
                 value={processing}
@@ -217,22 +257,9 @@ export function BankingTransactionResults({
                   setPage(1);
                 }}
               />
-            )}
-            <Dropdown
-              aria-label={'표시 개수'}
-              value={String(pageSize)}
-              options={BANKING_PAGE_SIZES.map((size) => ({
-                value: String(size),
-                label: `${size}개씩 보기`
-              }))}
-              onChange={(value) => {
-                setSelection(null);
-                setPageSize(Number(value));
-                setPage(1);
-              }}
-            />
-
-          </div>
+              {pageSizeControl}
+            </div>
+          )}
           {preview && (
             <p
               className={styles.help}
@@ -282,6 +309,7 @@ export function BankingTransactionResults({
             </div>
           )}
           <BankingTransactionTable
+            transactionBalances={transactionBalances}
             {...{
               preview,
               view,

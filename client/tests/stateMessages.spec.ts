@@ -1,3 +1,4 @@
+import { emptyBankingBalanceFixture } from './support/banking';
 import { emptyDashboardFixture } from './support/dashboard';
 import {
   expect,
@@ -136,6 +137,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
         rows: [],
         rules: [],
       });
+      if (path.endsWith('/banking/balances')) return json(route, emptyBankingBalanceFixture(route.request().url()));
       throw new Error(`Unexpected API ${path}`);
     });
   });
@@ -273,7 +275,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
         await responseReady;
         await route.abort('failed');
       });
-      for (const [path, title] of [
+      const targets = [
         ['households', '세대 목록을 불러오고 있어요.'],
         ['residents', '주민 목록을 불러오고 있어요.'],
         ['join-requests', '미연결 주민을 불러오고 있어요.'],
@@ -285,7 +287,10 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
         ['banking/expenses', '통장 정보를 불러오고 있어요.'],
         ['banking/balances', '잔고를 불러오고 있어요.'],
         ['accounting/settlement', '월별 정산 자료를 불러오고 있어요.'],
-      ]) {
+      ];
+      // 메뉴별 조회 연결은 최소 폭에서 모두 확인하고 공통 PC 그림 배치는 대표 메뉴만 검사합니다.
+      const paths = width >= 1000 ? targets.slice(0, 1) : targets;
+      for (const [path, title] of paths) {
         paymentPending = path.startsWith('payments/');
         responseReady = new Promise<void>((resolve) => { finish = resolve; });
         await page.goto(`${BASE}/${path}`);

@@ -1294,7 +1294,7 @@ test('손상된 계좌 초안은 이전 단계를 보존하고 다른 사용자�
   expect(stored.bankAccounts[0].holderName).toBe('');
 });
 
-for (const width of [1440, 390, 320]) {
+for (const width of [1440, 320]) {
   test(`관리계좌 ${width}px에서 폼·은행 목록·버튼이 화면 안에 표시되고 모바일 이전 이동을 지원`, async ({ page }) => {
     await page.setViewportSize({
       width,
@@ -1311,23 +1311,33 @@ for (const width of [1440, 390, 320]) {
       exact: true
     })).toBeEnabled();
     await openAccountEditor(page);
-    await page.getByRole('combobox', {
-      name: '은행',
-      exact: true
-    }).click();
-    const bounds = await page.getByRole('listbox', {
-      name: '은행',
-      exact: true
-    }).boundingBox();
-    expect(bounds!.x).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
     const bank = page.getByRole('combobox', {
       name: '은행',
       exact: true
     });
-    const inputBounds = await bank.boundingBox();
-    expect(bounds!.y).toBeGreaterThan(inputBounds!.y + inputBounds!.height);
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(width > 640 ? 1000 : 844);
+    await bank.click();
+    // 374px의 폼 여백 분기 양쪽은 보존하되 등록·계좌 입력을 다시 수행하지 않습니다.
+    for (const viewportWidth of width > 640 ? [1440] : [320, 390]) {
+      await test.step(`${viewportWidth}px 은행 목록 배치`, async () => {
+        const height = viewportWidth > 640 ? 1000 : 844;
+        await page.setViewportSize({
+          width: viewportWidth,
+          height
+        });
+        // 열린 목록의 ResizeObserver가 위치를 갱신한 결과를 확인합니다.
+        await expect.poll(async () => {
+          const bounds = await page.getByRole('listbox', {
+            name: '은행',
+            exact: true
+          }).boundingBox();
+          const inputBounds = await bank.boundingBox();
+          return Boolean(bounds && inputBounds && bounds.x >= 0
+            && bounds.x + bounds.width <= viewportWidth
+            && bounds.y > inputBounds.y + inputBounds.height
+            && bounds.y + bounds.height <= height);
+        }).toBe(true);
+      });
+    }
     await bank.fill('bnk');
     await expect(page.getByRole('option')).toHaveCount(2);
     await page.keyboard.press('Escape');
@@ -1906,36 +1916,41 @@ test('관리비 항목·순서와 이전 입력은 이동·새로고침에 복�
   await expect(page).toHaveURL(/registration=basic/);
 });
 
-for (const width of [1440, 390, 320]) {
-  test(`관리비 ${width}px의 표·카드·금액·버튼은 긴 항목명에도 화면을 넘치지 않음`, async ({ page }) => {
+test('관리비의 긴 항목명·큰 금액은 PC·모바일에서 넘치지 않는다', async ({ page }) => {
+  // 단계 이동과 항목 입력은 한 번만 수행하고, 같은 결과의 폭별 배치를 확인합니다.
+  await page.setViewportSize({
+    width: 1440,
+    height: 1000
+  });
+  await openFeeItemsSetup(page);
+  for (const [name, amount] of [['일반관리비', '15000'], ['청소용역비', '8000'], ['엘리베이터비', '25300'], ['기타(수선비 등)', '1700']]) {
+    await addFeeItem(page, name, amount);
+  }
+  await expect(page.getByLabel('세대당 월 기본 관리비', {
+    exact: true
+  })).toContainText('50,000원');
+  await addFeeItem(page, '긴 항목명'.repeat(16), '-999999999999999');
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({
       width,
       height: width > 640 ? 1000 : 844
     });
-    await openFeeItemsSetup(page);
-    for (const [name, amount] of [['일반관리비', '15000'], ['청소용역비', '8000'], ['엘리베이터비', '25300'], ['기타(수선비 등)', '1700']]) {
-      await addFeeItem(page, name, amount);
-    }
-    await expect(page.getByLabel('세대당 월 기본 관리비', {
-      exact: true
-    })).toContainText('50,000원');
     await page.getByRole('heading', {
       name: '관리비 설정',
       exact: true
     }).click();
     if (width <= 640) await expect(page.getByLabel('6단계 중 5단계: 관리비 설정')).toBeVisible();
-    await addFeeItem(page, '긴 항목명'.repeat(16), '-999999999999999');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole('button', {
-      name: '이전',
-      exact: true
-    }).click();
-    await expect(page.getByRole('heading', {
-      name: '관리계좌 및 잔고',
-      exact: true
-    })).toBeVisible();
-  });
-}
+  }
+  await page.getByRole('button', {
+    name: '이전',
+    exact: true
+  }).click();
+  await expect(page.getByRole('heading', {
+    name: '관리계좌 및 잔고',
+    exact: true
+  })).toBeVisible();
+});
 
 test('호수의 문자·붙여넣기와 앞자리 0을 보존하고 층은 정수로 검증', async ({ page }) => {
   await openUnitSetup(page);
@@ -4168,75 +4183,80 @@ test('등록 확인은 많은 세대를 펼쳐 보고 동·세대 수정 뒤 남
   })).toContainText('17,000원');
 });
 
-for (const width of [1440, 320]) {
-  test(`등록 확인 층별 배치 ${width}px는 층당 1·2·3·4·5세대를 구분하고 다음 층을 새 줄로 표시`, async ({ page }) => {
+test('등록 확인의 층별 세대 수와 줄 배치는 PC·모바일 열 수를 따른다', async ({ page }) => {
+  // 화면 준비는 한 번만 수행하고 각 폭에서는 배치만 확인합니다.
+  await page.setViewportSize({
+    width: 1440,
+    height: 900
+  });
+  await openRegistrationReview(page);
+  await page.getByRole('button', {
+    name: '동·세대 수정',
+    exact: true
+  }).click();
+  const floors = [
+    {
+      label: 'B1층',
+      value: '-1',
+      units: ['B101', 'B102']
+    },
+    {
+      label: '1층',
+      value: '1',
+      units: ['101']
+    },
+    {
+      label: '2층',
+      value: '2',
+      units: ['201', '202']
+    },
+    {
+      label: '3층',
+      value: '3',
+      units: ['301', '302', '303']
+    },
+    {
+      label: '4층',
+      value: '4',
+      units: ['401', '402', '403', '404']
+    },
+    {
+      label: '5층',
+      value: '5',
+      units: ['501', '502', '503', '504', '505']
+    },
+    {
+      label: '6층',
+      value: '6',
+      units: ['601', '602']
+    },
+    {
+      label: '층 미입력',
+      value: '',
+      units: ['001', '관리실']
+    }
+  ];
+  for (const floor of floors) {
+    for (const unit of floor.units) {
+      if (unit !== '201') await addUnit(page, unit, floor.value);
+    }
+  }
+  await page.getByRole('button', {
+    name: '다음',
+    exact: true
+  }).click();
+  await finishSequentialReview(page, 'administrator');
+  await page.getByRole('button', {
+    name: '세대 목록 펼치기',
+    exact: true
+  }).click();
+  const unitGroup = page.getByRole('region', {
+    name: '동 없음 세대 목록'
+  });
+  for (const width of [1440, 320]) {
     await page.setViewportSize({
       width,
       height: 900
-    });
-    await openRegistrationReview(page);
-    await page.getByRole('button', {
-      name: '동·세대 수정',
-      exact: true
-    }).click();
-    const floors = [
-      {
-        label: 'B1층',
-        value: '-1',
-        units: ['B101', 'B102']
-      },
-      {
-        label: '1층',
-        value: '1',
-        units: ['101']
-      },
-      {
-        label: '2층',
-        value: '2',
-        units: ['201', '202']
-      },
-      {
-        label: '3층',
-        value: '3',
-        units: ['301', '302', '303']
-      },
-      {
-        label: '4층',
-        value: '4',
-        units: ['401', '402', '403', '404']
-      },
-      {
-        label: '5층',
-        value: '5',
-        units: ['501', '502', '503', '504', '505']
-      },
-      {
-        label: '6층',
-        value: '6',
-        units: ['601', '602']
-      },
-      {
-        label: '층 미입력',
-        value: '',
-        units: ['001', '관리실']
-      }
-    ];
-    for (const floor of floors) {
-      for (const unit of floor.units) {
-        if (unit !== '201') await addUnit(page, unit, floor.value);
-      }
-    }
-    await page.getByRole('button', {
-      name: '다음',
-      exact: true
-    }).click();
-    await finishSequentialReview(page, 'administrator');
-    await page.getByRole('button', {
-      name: '세대 목록 펼치기',
-      exact: true
-    }).click();
-    const unitGroup = page.getByRole('region', {
-      name: '동 없음 세대 목록'
     });
     await expect(unitGroup.getByRole('list')).toHaveCount(floors.length);
     let previousBottom = 0;
@@ -4261,8 +4281,8 @@ for (const width of [1440, 320]) {
       previousBottom = Math.max(...positions.map((position) => position.bottom));
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-}
+  }
+});
 
 test('최종 등록은 중복 클릭·뒤로가기를 막고 API 계약의 전체 본문을 한 번 저장한 뒤 초안을 폐기', async ({ page }) => {
   let release!: () => void;

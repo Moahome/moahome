@@ -16,19 +16,15 @@
   }
 }
 
-.filters {
+.upload-filters {
   display: grid;
-  grid-template-columns: minmax(250px, 290px) minmax(140px, 1fr) minmax(160px, 220px) 120px 120px;
+  grid-template-columns: minmax(0, 1fr) 230px 160px;
   align-items: end;
   gap: 12px;
   padding: 16px;
 
   > * {
     min-width: 0;
-  }
-
-  &[data-preview='true'] {
-    grid-template-columns: minmax(0, 1fr) 230px 160px;
   }
 }
 
@@ -93,14 +89,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .filters {
-    grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
-  }
 }
 
 @container (max-width: 540px) {
-
-  .filters, .filters[data-preview='true'] {
+  .upload-filters {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -116,7 +108,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 0 16px 16px;
+  padding: 12px 16px;
   color: var(--sub-text);
 
   > div {
@@ -129,10 +121,4 @@
 .badge[data-state='CANCELED'] {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, var(--card));
-}
-
-@container (min-width: 941px) {
-  .filters[data-no-building-filter='true'] {
-    grid-template-columns: minmax(250px, 290px) minmax(140px, 1fr) minmax(160px, 220px) 120px;
-  }
 }

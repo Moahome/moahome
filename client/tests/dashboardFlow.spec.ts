@@ -356,7 +356,7 @@ test('0건 업무도 클릭할 수 있고 중복 의심은 후보가 없는 목�
     exact: true
   })).toBeVisible();
   await expect(page.getByRole('table', {
-    name: '통장 거래',
+    name: '통장 거래 내역',
     exact: true
   }).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByRole('main')).not.toContainText('1000.01.01');

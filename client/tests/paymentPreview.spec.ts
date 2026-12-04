@@ -1,3 +1,4 @@
+import { getReceiptReportDocument } from '../src/widgets/payment-workspace/model/receiptReport';
 import {
   expect,
   test
@@ -442,6 +443,7 @@ test('같은 달 두 입금을 전액 누적하고 완납 이후 입금도 선�
   expect(getCumulativePreviewBalance(both, '101')).toEqual({
     billed: BigInt(50000),
     received: BigInt(100000),
+    refunded: BigInt(0),
     openingCredit: BigInt(0),
     balance: BigInt(0),
     prepaid: BigInt(50000)
@@ -743,4 +745,171 @@ test('선입금은 음수 이월·잔액으로 보존하되 당월 관리비가 
     }))
   };
   expect(getMonthlyPreviewRows(canceled, '2026-11')[0].carry).toBe(BigInt(50000));
+});
+
+
+test('세대 입금 보고서는 월말·연도·유효 상태를 적용하고 입금 전액을 정확히 합산한다', () => {
+  const ledger = createPaymentSample();
+  const source = ledger.payments[0];
+  ledger.payments = [
+    {
+      ...source,
+      id: 'old',
+      unitId: '101',
+      date: '2025-12-31',
+      amount: '50000',
+      status: 'OPENING'
+    },
+    {
+      ...source,
+      id: 'valid',
+      unitId: '101',
+      date: '2026-11-30',
+      amount: '9007199254740991',
+      status: 'CONFIRMED'
+    },
+    {
+      ...source,
+      id: 'valid2',
+      unitId: '101',
+      date: '2026-11-02',
+      amount: '9',
+      status: 'CONFIRMED'
+    },
+    {
+      ...source,
+      id: 'canceled',
+      unitId: '101',
+      date: '2026-11-20',
+      status: 'CANCELED'
+    },
+    {
+      ...source,
+      id: 'pending',
+      unitId: '101',
+      date: '2026-11-19',
+      status: 'PENDING'
+    },
+    {
+      ...source,
+      id: 'linked',
+      unitId: '101',
+      date: '2026-11-18',
+      status: 'LINKED'
+    },
+    {
+      ...source,
+      id: 'future',
+      unitId: '101',
+      date: '2026-12-01',
+      status: 'CONFIRMED'
+    },
+    {
+      ...source,
+      id: 'other',
+      unitId: '202',
+      date: '2026-11-30',
+      status: 'CONFIRMED'
+    }
+  ];
+  const before = structuredClone(ledger);
+  const data = {
+    ledger,
+    propertyName: '모아빌라',
+    unitId: '101',
+    month: '2026-11',
+    year: '2026'
+  };
+  const report = getReceiptReportDocument(data);
+  expect(report.rows.map((row) => row[0])).toEqual(['2026-11-30', '2026-11-02']);
+  expect(report.total).toEqual(['합계', '2건', BigInt('9007199254741000'), '']);
+  expect(getReceiptReportDocument({
+    ...data,
+    query: '2026-11-02 9'
+  }).total).toEqual(['합계', '1건', BigInt(9), '']);
+  expect(getReceiptReportDocument({
+    ...data,
+    query: '9,007,199,254,740,991'
+  }).rows).toHaveLength(1);
+  expect(getReceiptReportDocument({
+    ...data,
+    query: '없는입금자'
+  }).rows).toHaveLength(0);
+
+  expect(getReceiptReportDocument({
+    ...data,
+    year: 'ALL'
+  }).rows).toHaveLength(3);
+  expect(getReceiptReportDocument({
+    ...data,
+    year: '2024'
+  }).total).toEqual(['합계', '0건', BigInt(0), '']);
+  expect(getReceiptReportDocument({
+    ...data,
+    unitId: 'missing'
+  }).rows).toHaveLength(0);
+  expect(ledger).toEqual(before);
+});
+
+test('환급은 원입금 합계를 보존하며 반환일 이후 선입금과 다음 달 충당 가능액에서 제외', () => {
+  const ledger = {
+    asOf: '2026-11-30',
+    accounts: [],
+    history: [],
+    units: [{
+      id: 'unit',
+      label: '101호',
+      status: 'ACTIVE' as const
+    }],
+    charges: [
+      {
+        id: 'oct',
+        unitId: 'unit',
+        month: '2026-10',
+        amount: '50000',
+        status: 'ISSUED' as const
+      },
+      {
+        id: 'nov',
+        unitId: 'unit',
+        month: '2026-11',
+        amount: '50000',
+        status: 'ISSUED' as const
+      }
+    ],
+    payments: [{
+      id: 'payment',
+      unitId: 'unit',
+      accountId: 'account',
+      date: '2026-10-13',
+      payer: '주민',
+      amount: '100000',
+      status: 'CONFIRMED' as const,
+      source: 'BANK_IMPORT' as const,
+      reason: '',
+      allocations: [{
+        chargeId: 'oct',
+        amount: '50000'
+      }]
+    }],
+    refunds: [{
+      id: 'refund',
+      paymentId: 'payment',
+      unitId: 'unit',
+      accountId: 'account',
+      buildingId: null,
+      bankTransactionId: 'outgoing',
+      date: '2026-11-01',
+      amount: '50000',
+      status: 'ACTIVE' as const
+    }]
+  };
+  expect(getMonthlyPreviewRows(ledger, '2026-10')[0].prepaid).toBe(BigInt(50000));
+  expect(getMonthlyPreviewRows(ledger, '2026-11')[0].balance).toBe(BigInt(50000));
+  expect(getMonthlyPreviewRows(ledger, '2026-11')[0].prepaid).toBe(BigInt(0));
+  expect(getCumulativePreviewBalance(ledger, 'unit')).toMatchObject({
+    received: BigInt(100000),
+    refunded: BigInt(50000),
+    balance: BigInt(50000)
+  });
 });
