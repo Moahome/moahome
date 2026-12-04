@@ -20,7 +20,8 @@ public final class ManagementWriteAccess {
 		requireAdmin(access, actor, property);
 	}
 
-	private static void requireAdmin(ManagementAccessService access, UUID actor, UUID property) {
+	/** 편집 화면과 쓰기 요청에 동일한 관리자 권한을 적용합니다. */
+	public static void requireAdmin(ManagementAccessService access, UUID actor, UUID property) {
 		if (access.getManagementContext(actor, property).role() != PropertyMemberRole.ADMIN) {
 			throw new AuthException(AuthErrorCode.ACCESS_DENIED);
 		}

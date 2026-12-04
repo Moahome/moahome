@@ -258,6 +258,9 @@ public class IncomeStatementService {
 		Set<UUID> transferredReceipts = matches.stream().map(value -> value.getPaymentId()).collect(Collectors.toSet());
 		AccountingAccount transferAccount = sourceAccounts.stream().filter(AccountingAccount::isBankTransfer).findFirst().orElseThrow();
 		for (BankingResponse.Transaction row : sources) {
+			// 관리비 환급은 102 미수금 반제로 손익 비용·분류 후보를 만들지 않습니다.
+			if (row.expense() != null && row.expense().refundPaymentId() != null)
+				continue;
 			if (row.expense() != null && paidPayables.contains(row.expense().id()))
 				continue;
 			// 입금은 수납 상세 ID로 연결합니다. 연결이 없는 원본을 출금 상세로 오인하지 않습니다.

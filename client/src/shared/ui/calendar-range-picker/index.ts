@@ -1,3 +1,0 @@
-export {
-  CalendarRangePicker
-} from './calendarRangePicker';

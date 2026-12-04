@@ -50,19 +50,15 @@
 
   .filters {
     display: grid;
-    grid-template-columns: minmax(0, 220px) minmax(0, 340px) auto;
+    grid-template-columns: minmax(215px, max-content) minmax(120px, 160px);
     justify-self: start;
-    width: min(100%, 740px);
-    align-items: end;
+    max-width: 100%;
+    align-items: center;
     gap: 14px;
     padding: 16px;
     border: 1px solid var(--border);
     border-radius: 14px;
     background: var(--card);
-
-    > button {
-      justify-self: start;
-    }
   }
 
   .summary {
@@ -222,7 +218,6 @@
 
 @container (min-width: 701px) {
   .page .filters[data-has-buildings='false'] {
-    grid-template-columns: minmax(0, 340px) auto;
-    width: min(100%, 520px);
+    grid-template-columns: minmax(0, max-content);
   }
 }

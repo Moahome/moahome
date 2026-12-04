@@ -2377,7 +2377,7 @@ for (const width of [1440]) {
     }));
     await page.goto(`${BASE}/banking/transactions`);
     await expect(page.getByRole('heading', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     })).toBeVisible();
     await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);

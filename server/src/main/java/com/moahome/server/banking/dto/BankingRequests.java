@@ -87,7 +87,21 @@ public final class BankingRequests {
 	    @Valid Expense incomeAllocation,
 	    // 일반 거래와 이전 클라이언트는 이체 표시를 생략하므로 해당 필드만 false로 기본 처리합니다.
 	    @JsonSetter(nulls = Nulls.AS_EMPTY) boolean transfer, UUID transferAccountId, UUID matchTransferId,
-	    @Size(max = 100) List<@NotNull @Valid TransferAllocation> transferAllocations, UUID manualExpenseId) {
+	    @Size(max = 100) List<@NotNull @Valid TransferAllocation> transferAllocations, UUID manualExpenseId,
+		UUID refundPaymentId, UUID refundRequestId,
+		@JsonSetter(nulls = Nulls.AS_EMPTY) boolean automaticRefund) {
+		public Selection(UUID id, UUID unitId, String incomeCategory, String incomeNote, Expense expense,
+			Expense incomeAllocation, boolean transfer, UUID transferAccountId, UUID matchTransferId,
+			List<TransferAllocation> transferAllocations, UUID manualExpenseId, UUID refundPaymentId, UUID refundRequestId) {
+			this(id, unitId, incomeCategory, incomeNote, expense, incomeAllocation, transfer, transferAccountId,
+				matchTransferId, transferAllocations, manualExpenseId, refundPaymentId, refundRequestId, false);
+		}
+		public Selection(UUID id, UUID unitId, String incomeCategory, String incomeNote, Expense expense,
+			Expense incomeAllocation, boolean transfer, UUID transferAccountId, UUID matchTransferId,
+			List<TransferAllocation> transferAllocations, UUID manualExpenseId) {
+			this(id, unitId, incomeCategory, incomeNote, expense, incomeAllocation, transfer, transferAccountId,
+				matchTransferId, transferAllocations, manualExpenseId, null, null);
+		}
 		public Selection(UUID id, UUID unitId, String incomeCategory, String incomeNote, Expense expense,
 		    Expense incomeAllocation, boolean transfer, UUID transferAccountId, UUID matchTransferId,
 		    List<TransferAllocation> transferAllocations) {

@@ -87,7 +87,7 @@ export function useBuildingLedger({
     }, {
       key: 'expense',
       header: '출금',
-      render: (e) => BigInt(e.expense) === BigInt(0) ? '—' : formatBalanceMoney(-BigInt(e.expense))
+      render: (e) => BigInt(e.expense) === BigInt(0) ? '—' : formatBalanceMoney(e.expense)
     }, {
       key: 'balance',
       header: '잔고',

@@ -1,3 +1,4 @@
+import { emptyBankingBalanceFixture } from './support/banking';
 import { emptyDashboardFixture } from './support/dashboard';
 import { selectMonthRange } from './support/monthRange';
 import {
@@ -159,6 +160,7 @@ test.beforeEach(async ({ page }) => {
         role: 'ADMIN'
       }]
     };
+    else if (path.endsWith('/banking/balances')) body = emptyBankingBalanceFixture(route.request().url());
     else if (path.startsWith(`/api/properties/${PROPERTY_ID}/payments/`)) {
       const endpoint=path.split('/payments/')[1];
       const input=route.request().headers()['content-type']?.includes('application/json') ? route.request().postDataJSON() : undefined;
@@ -326,9 +328,33 @@ test('수납 확정 결과가 월별 수납표에 반영되고 아직 부과하�
   await expect(editor.getByRole('button', {
     name: '오래된 미납부터 추천'
   })).toHaveCount(0);
-  await editor.getByRole('button', {
-    name: '수납 확정'
+  const confirmButton = editor.getByRole('button', {
+    name: '수납 확정',
+    exact: true
+  });
+  await confirmButton.click();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  const confirmation = page.getByRole('dialog', {
+    name: '이 내용으로 반영할까요?'
+  });
+  await expect(confirmation.getByRole('button', {
+    name: '취소',
+    exact: true
+  })).toHaveCount(0);
+  await confirmation.getByRole('button', {
+    name: '처리 확인 닫기',
+    exact: true
   }).click();
+  await expect(page.getByRole('dialog', {
+    name: '입금 처리 상세',
+    exact: true
+  })).toBeVisible();
+  await expect(confirmButton).toBeFocused();
+  await confirmButton.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(confirmButton).toBeFocused();
+  await confirmButton.click();
   await page.getByRole('dialog', {
     name: '이 내용으로 반영할까요?'
   }).getByRole('button', {
@@ -1070,7 +1096,7 @@ for (const view of ['matching', 'monthly'] as const) {
           name: '수납 상태'
         }).boundingBox();
         const searchBox = await search.boundingBox();
-        expect(tabs!.y + tabs!.height).toBeLessThan(searchBox!.y);
+        expect(searchBox!.y + searchBox!.height).toBeLessThan(tabs!.y);
         const download = page.getByRole('button', {
           name: '다운로드',
           exact: true
@@ -2911,7 +2937,9 @@ for (const width of [1440]) {
     await expect(summary.getByRole('article', {
       name: '당월 전체 입금액 184,178원'
     })).toBeVisible();
-    await expect(summary).toContainText('기타 입금 2건');
+    await expect(summary.getByRole('heading')).toHaveCount(0);
+    await expect(summary).not.toContainText('기타 입금 2건');
+    await expect(page.getByText(/명단의 이름·세대와 일치하는 입금|미수금 잔액을 월별로 확인/)).toHaveCount(0);
     if (width < 768) {
       const cards = summary.getByRole('article');
       const first = await cards.nth(0).boundingBox();
@@ -2990,7 +3018,7 @@ test('통장 입금과 월별 수납은 PC에서 목록을 유지한 모달로 �
   });
   await page.goto(transactions);
   await page.getByRole('table', {
-    name: '통장 거래',
+    name: '통장 거래 내역',
     exact: true
   }).getByRole('row').filter({
     hasText: '김모아'
@@ -3155,7 +3183,7 @@ for (const width of [1440, 320]) {
       await expect(page).toHaveURL(`${transactions}?month=2026-09`);
       await page.reload();
       await expect(page.getByRole('table', {
-        name: '통장 거래',
+        name: '통장 거래 내역',
         exact: true
       }).getByRole('row').filter({
         hasText: '42,001원'
@@ -3166,7 +3194,7 @@ for (const width of [1440, 320]) {
     await expect(page).toHaveURL(listUrl);
     await page.reload();
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     const manual = table.getByRole('row').filter({
@@ -3183,6 +3211,7 @@ for (const width of [1440, 320]) {
       name: '수납 확정',
       exact: true
     }).click();
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
     await page.getByRole('dialog', {
       name: '이 내용으로 반영할까요?',
       exact: true
@@ -3309,7 +3338,7 @@ for (const width of [1440, 390]) {
     const second = (await excelButton.boundingBox())!;
     expect(width > 767 ? second.x - first.x - first.width : second.y - first.y - first.height).toBeGreaterThanOrEqual(11);
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     await expect(table).not.toContainText('5,001원');
@@ -3708,7 +3737,7 @@ for (const width of [1440, 390]) {
     await page.goto(`${base}/transactions`);
     await page.reload();
     const table = page.getByRole('table', {
-      name: '통장 거래',
+      name: '통장 거래 내역',
       exact: true
     });
     await expect(table).toContainText('수리비');await expect(table).toContainText('동별 입금');

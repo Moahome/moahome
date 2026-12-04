@@ -15,9 +15,9 @@ export function ListHeader({
   actionsClassName,
   className,
 }: {
-  menu: string;
+  menu?: string;
   title: string;
-  description: string;
+  description?: string;
   titleId: string;
   titleRef?: RefObject<HTMLHeadingElement | null>;
   actions?: ReactNode;
@@ -29,11 +29,13 @@ export function ListHeader({
       className={[styles.header, className].filter(Boolean).join(' ')}
     >
       <div>
-        <p
-          className={styles.menu}
-        >
-          {menu}
-        </p>
+        {menu && (
+          <p
+            className={styles.menu}
+          >
+            {menu}
+          </p>
+        )}
         <h1
           id={titleId}
           ref={titleRef}
@@ -41,11 +43,13 @@ export function ListHeader({
         >
           {title}
         </h1>
-        <p
-          className={styles.description}
-        >
-          {description}
-        </p>
+        {description && (
+          <p
+            className={styles.description}
+          >
+            {description}
+          </p>
+        )}
       </div>
       {actions && (
         <div

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.UUID;
+import java.util.Comparator;
 import java.util.List;
 import java.util.ArrayList;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import com.moahome.server.accounting.domain.AccountingProfile;
 import com.moahome.server.accounting.domain.ExpenseAccountingReview;
 import com.moahome.server.accounting.domain.RevenueAccountingReview;
 import com.moahome.server.accounting.dto.AccountingRequests;
+import com.moahome.server.accounting.dto.IncomeStatementResponse;
 import com.moahome.server.accounting.exception.AccountingException;
 import com.moahome.server.accounting.repo.AccountingAccountRepository;
 import com.moahome.server.accounting.repo.AccountingProfileRepository;
@@ -87,6 +89,32 @@ public class AccountingWriteService {
 			.filter(value -> current.stream().noneMatch(account -> account.getId().equals(value.getId()))).toList());
 	}
 
+	/** 통장 상세에서도 확정 지출의 현재 분류와 버전을 확인해 오래된 정보로 다른 확인 이력을 덮지 않게 합니다. */
+	@Transactional(readOnly = true)
+	public IncomeStatementResponse.ExpenseReviewOptions expenseReviewOptions(UUID actor, UUID property, UUID expenseId) {
+		ManagementWriteAccess.requireAdmin(access, actor, property);
+		BankingResponse.Transaction source = expenseSource(actor, property, expenseId);
+		int revision = reviews.findFirstByPropertyIdAndExpenseIdOrderByRevisionDesc(property, expenseId)
+			.map(ExpenseAccountingReview::getRevision).orElse(0);
+		List<IncomeStatementResponse.ExpenseReviewAccount> options = AccountingAccount.withDefaults(property,
+			accounts.findByPropertyIdOrderByCreatedAtAscIdAsc(property), actor, OffsetDateTime.now(clock)).stream()
+			.filter(account -> account.isSelectable() && account.getReportGroup().isExpense())
+			.sorted(Comparator.comparing(AccountingAccount::getCode))
+			.map(account -> new IncomeStatementResponse.ExpenseReviewAccount(account.getId(), account.getCode(),
+				account.getName()))
+			.toList();
+		return new IncomeStatementResponse.ExpenseReviewOptions(revision, source.expense().accountCode(), options);
+	}
+
+	/** 삭제된 원본·환급·다른 관리대상의 출금은 비용 과목 정정 대상으로 제공하지 않습니다. */
+	private BankingResponse.Transaction expenseSource(UUID actor, UUID property, UUID expenseId) {
+		return banking.workspace(actor, property).rows().stream()
+			.filter(row -> row.expense() != null && expenseId.equals(row.expense().id())
+				&& row.expense().refundPaymentId() == null && "EXPENSE".equals(row.direction())
+				&& "CONFIRMED".equals(row.status()))
+			.findFirst().orElseThrow(() -> new AccountingException("ACCOUNTING_SOURCE_NOT_FOUND"));
+	}
+
 	/** 확인 저장과 원천 변경은 같은 관리대상 잠금을 사용하며 정정은 기존 이력 대신 새 버전을 추가합니다. */
 	public void reviewExpense(UUID actor, UUID property, UUID expenseId, AccountingRequests.ReviewExpense request) {
 		requireAdminAndLock(actor, property);
@@ -97,11 +125,7 @@ public class AccountingWriteService {
 			.filter(value -> property.equals(value.getPropertyId())
 				&& (value.getReportGroup().isExpense() || value.isBankTransfer()))
 			.orElseThrow(() -> new AccountingException("INVALID_ACCOUNTING_ACCOUNT"));
-		// 삭제된 은행 원본·수동 지출과 다른 관리대상의 원천은 현재 업무 조회와 같은 기준으로 거부합니다.
-		var source = banking.workspace(actor, property).rows().stream()
-			.filter(row -> row.expense() != null && expenseId.equals(row.expense().id())
-				&& "EXPENSE".equals(row.direction()) && "CONFIRMED".equals(row.status()))
-			.findFirst().orElseThrow(() -> new AccountingException("ACCOUNTING_SOURCE_NOT_FOUND"));
+		BankingResponse.Transaction source = expenseSource(actor, property, expenseId);
 		// 별도 날짜 입력은 받지 않고 원본 지출 날짜로 매칭 월을 정합니다. 외부 몫은 미수금으로 분리합니다.
 		YearMonth month = YearMonth.from(source.date());
 		String reason = matchingReason(request.reason());

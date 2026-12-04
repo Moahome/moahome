@@ -1,3 +1,0 @@
-export {
-  MonthRangePicker
-} from './monthRangePicker';

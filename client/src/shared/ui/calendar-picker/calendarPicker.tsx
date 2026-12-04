@@ -8,8 +8,14 @@ import {
   useState,
   type ReactNode
 } from 'react';
+import { formatMonthRange } from '@/shared/lib/month-range';
+import {
+  formatDateRange,
+  getTodayDate
+} from '@/shared/lib/date-range';
 import { Button } from '@/shared/ui/button';
 import { ServiceIcon } from '@/shared/ui/service-icon';
+import { KOREAN_PUBLIC_HOLIDAYS } from './_constants/holidays';
 import styles from './calendarPicker.module.css';
 
 /** 월·날짜 선택을 같은 달력으로 제공하고 선택 후 호출 버튼으로 포커스를 돌려줍니다. */
@@ -22,8 +28,11 @@ export function CalendarPicker({
   required = false,
   labelHidden = false,
   placeholder,
+  triggerText,
   variant = 'default',
+  showIcon = variant !== 'text',
   maxDate,
+  rangeSelection,
   error,
   labelHelp,
   disabled = false
@@ -32,14 +41,17 @@ export function CalendarPicker({
   label: string;
   disabled?: boolean;
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   mode?: 'month' | 'date';
   clearable?: boolean;
   required?: boolean;
   labelHidden?: boolean;
   placeholder?: string;
-  variant?: 'default' | 'input';
+  triggerText?: string;
+  variant?: 'default' | 'input' | 'text';
+  showIcon?: boolean;
   maxDate?: string | (() => string);
+  rangeSelection?: { end: string; onChange: (start: string, end: string) => void };
   error?: string;
 }) {
   const id = useId();
@@ -48,6 +60,11 @@ export function CalendarPicker({
   const calendar = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [rangeStart, setRangeStart] = useState<string | null>(null);
+  const [rangePreview, setRangePreview] = useState<string | null>(null);
+  const [selectMonthRange, setSelectMonthRange] = useState(false);
+  const canSwitchRange = Boolean(rangeSelection && mode === 'month' && onChange);
+  const rangeMode = Boolean(rangeSelection && (!canSwitchRange || selectMonthRange));
   const [year, setYear] = useState(Number(value.slice(0, 4)) || new Date().getFullYear());
   const selectedMonth = Number(value.slice(5, 7));
   const [month, setMonth] = useState(selectedMonth || new Date().getMonth() + 1);
@@ -56,9 +73,18 @@ export function CalendarPicker({
   const maximum = typeof maxDate === 'function' ? maxDate() : maxDate;
   const maximumMonth = maximum?.slice(0, 7);
   const monthValue = `${year}-${String(month).padStart(2, '0')}`;
-  const displayValue = value ? `${value.slice(0, 4)}년 ${selectedMonth}월${mode === 'date' ? ` ${Number(value.slice(8, 10))}일` : ''}` : (placeholder ?? (mode === 'month' ? '전체 기간' : '날짜 선택'));
+  const displayValue = triggerText ?? (rangeSelection
+    ? mode === 'month' ? formatMonthRange({
+      startMonth: value,
+      endMonth: rangeSelection.end
+    }) : formatDateRange({
+      startDate: value,
+      endDate: rangeSelection.end
+    })
+    : value ? `${value.slice(0, 4)}년 ${selectedMonth}월${mode === 'date' ? ` ${Number(value.slice(8, 10))}일` : ''}` : (placeholder ?? (mode === 'month' ? '전체 기간' : '날짜 선택')));
   const offset = new Date(year, month - 1, 1).getDay();
   const days = new Date(year, month, 0).getDate();
+  const today = open ? getTodayDate() : '';
 
   /** 날짜 모드의 월 이동은 연도 경계를 함께 넘겨 잘못된 날짜 문자열을 만들지 않습니다. */
   function moveMonth(delta: number) {
@@ -103,16 +129,18 @@ export function CalendarPicker({
       const right = Math.min(viewportRight - 8, (boundary?.right ?? viewportRight) - 8);
       const top = Math.max(viewportTop + 8, (boundary?.top ?? viewportTop) + 8);
       const bottom = Math.min(viewportBottom - 8, boundary?.bottom ?? viewportBottom - 8);
-      const width = Math.min(280, right - left);
+      const width = Math.min(rangeMode ? 336 : 280, right - left);
       popup.style.width = `${width}px`;
       const below = bottom - anchor.bottom - 6;
       const above = anchor.top - top - 6;
       const openAbove = below < popup.scrollHeight && above > below;
-      const maxHeight = Math.max(80, openAbove ? above : below);
+      const fitsBeside = popup.scrollHeight <= Math.max(above, below);
+      const maxHeight = Math.max(80, fitsBeside ? (openAbove ? above : below) : bottom - top);
       popup.style.maxHeight = `${maxHeight}px`;
       const height = Math.min(popup.scrollHeight, maxHeight);
       popup.style.left = `${Math.max(left, Math.min(anchor.left, right - width))}px`;
-      popup.style.top = `${openAbove ? anchor.top - height - 6 : anchor.bottom + 6}px`;
+      const idealTop = openAbove ? anchor.top - height - 6 : anchor.bottom + 6;
+      popup.style.top = `${Math.max(top, Math.min(idealTop, bottom - height))}px`;
     }
 
     positionCalendar();
@@ -129,7 +157,7 @@ export function CalendarPicker({
       window.removeEventListener('scroll', positionCalendar, true);
       window.visualViewport?.removeEventListener('resize', positionCalendar);
     };
-  }, [open, year, month, choosingMonth]);
+  }, [open, year, month, choosingMonth, rangeMode]);
 
   useEffect(() => {
     if (!open)
@@ -147,10 +175,21 @@ export function CalendarPicker({
     return () => document.removeEventListener('pointerdown', outside);
   }, [open, choosingMonth]);
 
+  /** 범위 조회는 첫 날짜를 기억하고 두 번째 날짜가 정해지면 바로 적용합니다. */
   function choose(nextValue: string) {
     if (nextValue && maximum && nextValue > (mode === 'month' ? maximum.slice(0, 7) : maximum))
       return;
-    onChange(nextValue);
+    if (rangeSelection && rangeMode) {
+      if (!rangeStart) {
+        setRangeStart(nextValue);
+
+        return;
+      }
+      const [start, end] = [rangeStart, nextValue].sort();
+      rangeSelection.onChange(start, end);
+    } else {
+      onChange?.(nextValue);
+    }
     setOpen(false);
     trigger.current?.focus();
   }
@@ -159,6 +198,8 @@ export function CalendarPicker({
     <div
       className={styles.picker}
       data-variant={variant}
+      data-mode={mode}
+      data-range={rangeMode || undefined}
       ref={root}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget))
@@ -204,17 +245,24 @@ export function CalendarPicker({
         aria-describedby={error ? `${id}-error` : undefined}
         onClick={() => {
           const latest = typeof maxDate === 'function' ? maxDate() : maxDate;
-          const initial = latest && (!value || value > latest) ? latest : value;
+          const selectedValue = rangeSelection?.end ?? value;
+          const initial = latest && (!selectedValue || selectedValue > latest) ? latest : selectedValue;
+          setRangeStart(null);
+          setRangePreview(null);
+          setSelectMonthRange(Boolean(rangeSelection && rangeSelection.end !== value));
           setYear(Number(initial.slice(0, 4)) || new Date().getFullYear());
           setMonth(Number(initial.slice(5, 7)) || new Date().getMonth() + 1);
           setChoosingMonth(mode === 'month');
           setOpen((previous) => !previous);
         }}
       >
-        <ServiceIcon
-          name={'closing'}
-          size={18}
-        />
+        {showIcon && (
+          <ServiceIcon
+            className={styles['calendar-icon']}
+            name={'closing'}
+            size={18}
+          />
+        )}
         <span
           className={styles.value}
         >
@@ -243,9 +291,40 @@ export function CalendarPicker({
         aria-hidden={!open}
         inert={!open}
         role={'dialog'}
-        aria-labelledby={`${id}-label`}
+        aria-label={rangeSelection ? `${label} 선택` : undefined}
+        aria-labelledby={rangeSelection ? undefined : `${id}-label`}
         className={styles.calendar}
       >
+        {canSwitchRange && (
+          <div
+            className={styles['month-choice']}
+            role={'group'}
+            aria-label={'월 선택 방식'}
+          >
+            <Button
+              variant={selectMonthRange ? 'ghost' : 'primary'}
+              size={'sm'}
+              aria-pressed={!selectMonthRange}
+              onClick={() => {
+                setRangeStart(null);
+                setSelectMonthRange(false);
+              }}
+            >
+              한 달
+            </Button>
+            <Button
+              variant={selectMonthRange ? 'primary' : 'ghost'}
+              size={'sm'}
+              aria-pressed={selectMonthRange}
+              onClick={() => {
+                setRangeStart(null);
+                setSelectMonthRange(true);
+              }}
+            >
+              여러 달
+            </Button>
+          </div>
+        )}
         <div
           className={styles.year}
         >
@@ -268,9 +347,7 @@ export function CalendarPicker({
             aria-label={'연월 선택'}
             onClick={() => setChoosingMonth(true)}
           >
-            {year}
-            년
-            {choosingMonth ? '' : `${month}월`}
+            {`${year}년${choosingMonth ? '' : ` ${month}월`}`}
           </Button>
           <Button
             variant={'ghost'}
@@ -294,14 +371,21 @@ export function CalendarPicker({
               length: 12
             }, (_, index) => index + 1).map((month) => {
               const monthValue = `${year}-${String(month).padStart(2, '0')}`;
+              const first = rangeMode ? rangeStart ?? value : rangeSelection?.end ?? value;
+              const last = rangeMode ? rangeStart ?? rangeSelection?.end ?? value : first;
+              const edge = monthValue === first || monthValue === last;
+              const between = rangeMode && monthValue > first && monthValue < last;
+              const activeMonth = Number((rangeSelection?.end ?? value).slice(5, 7)) || 1;
 
               return (
                 <Button
                   key={month}
-                  ref={month === (selectedMonth || 1) ? selected : undefined}
-                  variant={value === monthValue ? 'primary' : 'ghost'}
+                  ref={month === activeMonth ? selected : undefined}
+                  variant={edge ? 'primary' : 'ghost'}
                   aria-label={`${year}년 ${month}월`}
-                  aria-pressed={value === monthValue}
+                  aria-pressed={edge || between}
+                  data-range-edge={rangeMode && edge || undefined}
+                  data-range-between={between || undefined}
                   disabled={Boolean(maximumMonth && monthValue > maximumMonth)}
                   onClick={() => {
                     if (mode === 'month') {
@@ -326,6 +410,7 @@ export function CalendarPicker({
             {['일', '월', '화', '수', '목', '금', '토'].map((day) => (
               <span
                 key={day}
+                data-weekend={day === '일' ? 'sunday' : day === '토' ? 'saturday' : undefined}
               >
                 {day}
               </span>
@@ -341,19 +426,51 @@ export function CalendarPicker({
               length: days
             }, (_, index) => index + 1).map((day) => {
               const date = `${monthValue}-${String(day).padStart(2, '0')}`;
+              const first = rangeStart ?? value;
+              const last = rangeStart ? rangePreview ?? rangeStart : rangeSelection?.end ?? value;
+              const [start, end] = first <= last ? [first, last] : [last, first];
+              const edge = date === first || date === last;
+              const between = Boolean(rangeSelection && date > start && date < end);
+              const focusValue = rangeSelection?.end ?? value;
+              const isToday = date === today;
+              const isHoliday = KOREAN_PUBLIC_HOLIDAYS.has(date);
+              const weekday = (offset + day - 1) % 7;
+              const weekend = weekday === 0 ? 'sunday' : weekday === 6 ? 'saturday' : undefined;
+              const focusDay = date === focusValue || (!focusValue.startsWith(monthValue) && day === 1);
 
               return (
                 <Button
                   key={date}
-                  ref={date === value || (!value.startsWith(monthValue) && day === 1) ? selected : undefined}
-                  variant={date === value ? 'primary' : 'ghost'}
+                  ref={focusDay ? selected : undefined}
+                  variant={edge ? 'primary' : 'ghost'}
                   size={'sm'}
                   aria-label={`${year}년 ${month}월 ${day}일`}
-                  aria-pressed={date === value}
+                  aria-current={isToday ? 'date' : undefined}
+                  title={isHoliday ? '공휴일' : undefined}
+                  data-holiday={isHoliday || undefined}
+                  data-weekend={weekend}
+                  data-today={isToday || undefined}
+                  aria-pressed={rangeStart ? date === rangeStart : edge || between}
+                  data-range-edge={rangeMode && edge || undefined}
+                  data-range-between={between || undefined}
+                  data-range-start={rangeMode && date === start || undefined}
+                  data-range-end={rangeMode && date === end || undefined}
+                  onPointerEnter={rangeMode ? () => {
+                    if (rangeStart)
+                      setRangePreview(date);
+                  } : undefined}
+                  onPointerLeave={rangeMode ? () => setRangePreview(null) : undefined}
                   disabled={Boolean(maximum && date > maximum)}
                   onClick={() => choose(date)}
                 >
                   {day}
+                  {isToday && (
+                    <span
+                      aria-hidden={'true'}
+                    >
+                      오늘
+                    </span>
+                  )}
                 </Button>
               );
             })}

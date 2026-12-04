@@ -38,7 +38,7 @@ import { Button } from '@/shared/ui/button';
 import { DataTable } from '@/shared/ui/data-table';
 import { InfoTooltip } from '@/shared/ui/info-tooltip';
 import { ListHeader } from '@/shared/ui/list-header';
-import { MonthRangePicker } from '@/shared/ui/month-range-picker';
+import { MonthPicker } from '@/shared/ui/month-picker';
 import { useReportDownload } from '@/shared/ui/report-download';
 import { ServiceIcon } from '@/shared/ui/service-icon';
 import { StateMessage } from '@/shared/ui/state-message';
@@ -61,10 +61,6 @@ export function IncomeStatementPage({
   const {
     openDownload
   } = useReportDownload();
-  const filterQuery = new URLSearchParams(search.toString());
-  for (const key of ['view', 'sources', 'sourceStatus', 'sourcePage', 'sourceSize', 'kind', 'item'])
-    filterQuery.delete(key);
-  const queryKey = filterQuery.toString();
   const session = useSession();
   const cache = useQueryClient();
   const buildingId = search.get('building') ?? '';
@@ -90,6 +86,8 @@ export function IncomeStatementPage({
       signal
     }),
     enabled: Boolean(session.data) && validQuery,
+    placeholderData: (previous, query) => query?.queryKey[1] === session.data?.id
+      && query?.queryKey[2] === propertyId ? previous : undefined,
     retry: false,
     gcTime: 0
   });
@@ -102,19 +100,8 @@ export function IncomeStatementPage({
   const checksOpen = search.get('sources') === '1';
   const [source, setSource] = useState<string | null>(null);
   const [editor, setEditor] = useState<AccountingEditorTarget | null>(null);
-  const [selection, setSelection] = useState({
-    queryKey,
-    range,
-    buildingId
-  });
-  // 주소 복귀·직접 접근은 주소의 조건을 복원하고 조회 전 편집은 결과에 먼저 반영하지 않습니다.
-  const draft = selection.queryKey === queryKey ? selection : {
-    queryKey,
-    range,
-    buildingId
-  };
-  // 삭제 동은 신규 선택에서 제외하되 과거 주소로 명시한 동의 ID와 원천 연결은 유지합니다.
-  const selectableBuildings = getSortedBuildings((data?.buildings ?? []).filter((building) => !building.deleted || building.id === draft.buildingId));
+  // 과거 주소로 연 동도 같은 조회 결과 안에서 식별할 수 있게 유지합니다.
+  const selectableBuildings = getSortedBuildings((data?.buildings ?? []).filter((building) => !building.deleted || building.id === buildingId));
   const cumulative = search.get('view') === 'cumulative';
   const ready = data && validQuery && !query.isFetching && !query.isError;
   const report = ready && ['READY', 'REVIEW_REQUIRED'].includes(data.completeness) ? getIncomeStatement(data, range, buildingId) : null;
@@ -192,13 +179,13 @@ export function IncomeStatementPage({
     return null;
   }
 
-  /** 기간 선택창의 조회와 바깥 조회 버튼을 같은 처리로 연결하며 확정한 새 기간을 바로 주소에 반영합니다. */
-  function applyFilters(nextRange = draft.range) {
+  /** 고른 월·기간 또는 동을 바로 적용하고 동만 바꾸면 현재 범위를 유지합니다. */
+  function applyFilters(nextRange = range, nextBuildingId = buildingId) {
     if (!isValidMonthRange(nextRange))
       return;
     const params = setMonthRangeQuery(new URLSearchParams(search.toString()), nextRange);
-    if (draft.buildingId)
-      params.set('building', draft.buildingId);
+    if (nextBuildingId)
+      params.set('building', nextBuildingId);
     else
       params.delete('building');
     router.replace(`${base}?${params}`, {
@@ -350,51 +337,38 @@ export function IncomeStatementPage({
           </Button>
         )}
       </div>
-      <form
+      <div
         className={styles.filters}
+        role={'group'}
         aria-label={'손익 조회 조건'}
         data-has-buildings={selectableBuildings.length > 0}
-        onSubmit={(event) => {
-          event.preventDefault();
-          applyFilters();
-        }}
       >
+        <MonthPicker
+          label={'조회 월'}
+          labelHidden
+          navigation
+          latestMonth={currentMonth}
+          value={validQuery ? range.endMonth : currentMonth}
+          rangeStart={validQuery ? range.startMonth : currentMonth}
+          onChange={(month) => applyFilters({
+            startMonth: month,
+            endMonth: month
+          })}
+          onRangeChange={(startMonth, endMonth) => applyFilters({
+            startMonth,
+            endMonth
+          })}
+        />
         <BuildingFilter
           aria-label={'조회 동'}
-          value={draft.buildingId}
+          value={buildingId}
           buildings={selectableBuildings.map((building) => ({
             value: building.id,
             label: building.deleted ? `${building.name} (삭제된 동)` : building.name
           }))}
-          onChange={(buildingId) => setSelection({
-            ...draft,
-            buildingId
-          })}
+          onChange={(value) => applyFilters(range, value)}
         />
-        <MonthRangePicker
-          label={'조회 기간'}
-          labelHidden
-          value={draft.range}
-          referenceMonth={currentMonth}
-          onChange={(range) => {
-            setSelection({
-              ...draft,
-              range
-            });
-            applyFilters(range);
-          }}
-        />
-        <Button
-          type={'submit'}
-          leadingIcon={(
-            <ServiceIcon
-              name={'search'}
-            />
-          )}
-        >
-          조회
-        </Button>
-      </form>
+      </div>
       {!validQuery && (
         <StateMessage
           variant={'no-results'}

@@ -236,7 +236,7 @@ test('모바일 확인 목록과 분류는 독립 페이지이며 헤더 뒤로�
 
 test('비용 과목은 서버 반환 순서와 관계없이 801부터 계정 코드 오름차순으로 표시한다', async ({ page }) => {
   await mockSettlement(page);
-  const names = ['일반관리비', '청소비', '엘리베이터비', '수도전기료', '모아홈비', '수선비', '정화조비', '통신비', '지급수수료', '소모품', '보험료', '잡비'];
+  const names = ['일반관리비', '청소비', '엘리베이터비', '수도전기료', '모아홈비', '수선비', '정화조비', '통신비', '지급수수료', '소모품', '보험료', '기타비'];
   const codes = [801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 812, 813];
   const state = await mockAccountingLifecycle(page, {
     accounts: names.map((name, index) => ({
@@ -321,7 +321,7 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   expect(await description.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)).toBe(before);
   await page.keyboard.press('Escape');
 
-  const filters = page.getByRole('form', {
+  const filters = page.getByRole('group', {
     name: '손익 조회 조건'
   });
   const buildingBounds = (await filters.getByRole('combobox', {
@@ -329,9 +329,9 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
     exact: true
   }).boundingBox())!;
   const periodBounds = (await filters.getByRole('button', {
-    name: /^조회 기간:/
+    name: /^조회 월:/
   }).boundingBox())!;
-  expect(buildingBounds.x).toBeLessThan(periodBounds.x);
+  expect(periodBounds.x).toBeLessThan(buildingBounds.x);
   await page.getByRole('combobox', {
     name: '조회 동',
     exact: true
@@ -348,11 +348,7 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
     name: 'A동',
     exact: true
   }).click();
-  // 동만 선택한 단계에서는 결과를 유지하고 기간 선택창에서 조회하면 새 기간·동을 즉시 함께 적용합니다.
-  await expect(page.getByRole('article', {
-    name: '기간 순손익 1,000,000원',
-    exact: true
-  })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`building=${INCOME_BUILDING_A}`));
   await selectMonthRange(page, '2026-08', '2026-09');
   await expect(page).toHaveURL(new RegExp(`startMonth=2026-08&endMonth=2026-09&building=${INCOME_BUILDING_A}`));
   await expect(page.getByRole('article', {
@@ -844,7 +840,7 @@ test('모바일 원천은 독립 상세와 헤더 뒤로가기로 목록의 페�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('수동 지출의 103 매칭은 기존 상대 입금까지 연결하고 미납 102·선입금 201을 손익에 합산하지 않는다', async ({ page }) => {
+test('수동 지출의 103 매칭은 기존 상대 입금을 연결하고 102 음수 과납을 손익·201에 중복하지 않는다', async ({ page }) => {
   await page.setViewportSize({
     width: 1440,
     height: 1000
@@ -977,8 +973,8 @@ test('수동 지출의 103 매칭은 기존 상대 입금까지 연결하고 미
       label: '103동 201호',
       receivableAccountId: ids.receivable,
       advanceAccountId: ids.advance,
-      receivable: '50000',
-      advance: '30000',
+      receivable: '-30000',
+      advance: '0',
       path: `/banking/monthly/2026-10/${settlementId(9710)}?month=2026-10`
     }]
   });
@@ -1050,11 +1046,11 @@ test('수동 지출의 103 매칭은 기존 상대 입금까지 연결하고 미
   })).toBeVisible();
   await expect(page.getByText('201 선수금 · 103동 201호', {
     exact: true
-  })).toBeVisible();
-  await expect(page.getByText('미납 자동 연결', {
+  })).toHaveCount(0);
+  await expect(page.getByText('과납 자동 연결', {
     exact: true
   })).toBeVisible();
   await expect(page.getByText('선입금 자동 연결', {
     exact: true
-  })).toBeVisible();
+  })).toHaveCount(0);
 });

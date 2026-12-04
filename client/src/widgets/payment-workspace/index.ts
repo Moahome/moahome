@@ -27,6 +27,7 @@ export {
   readLedger as readPaymentLedger
 } from './api/paymentApi';
 export {
+  getBankingReceiptRows,
   getMonthlyPreviewRows,
   getMonthlyPreviewIncome,
   getPreviewBilledUnits,

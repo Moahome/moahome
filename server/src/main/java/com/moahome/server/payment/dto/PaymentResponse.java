@@ -52,7 +52,12 @@ public final class PaymentResponse {
 
 	public record Ledger(UUID propertyId, LocalDate asOf, List<Account> accounts, List<Unit> units,
 	    List<Charge> charges, List<Payment> payments, List<Object> history, List<OpeningCredit> openingCredits,
-	    List<Building> buildings) {
+	    List<Building> buildings, List<PaymentRefundResponse.Saved> refunds) {
+		public Ledger(UUID propertyId, LocalDate asOf, List<Account> accounts, List<Unit> units,
+			List<Charge> charges, List<Payment> payments, List<Object> history, List<OpeningCredit> openingCredits,
+			List<Building> buildings) {
+			this(propertyId, asOf, accounts, units, charges, payments, history, openingCredits, buildings, List.of());
+		}
 		public Ledger(UUID propertyId, LocalDate asOf, List<Account> accounts, List<Unit> units, List<Charge> charges,
 		    List<Payment> payments, List<Object> history) {
 			this(propertyId, asOf, accounts, units, charges, payments, history, List.of(), List.of());

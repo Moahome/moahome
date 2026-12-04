@@ -149,7 +149,7 @@ test('추가 표시 필드가 없는 이전 서버 응답도 조회하며 잘못
 });
 
 
-test('102·201 잔액과 103 원천 연결은 허용하지만 자산을 손익 records로 받거나 선입금을 102로 연결하면 거부한다', async () => {
+test('102 음수 과납과 103 연결을 허용하며 자산의 손익 혼합과 호환 과목 ID 불일치는 거부한다', async () => {
   const receivable = {
     id: settlementId(9901),
     code: '102',
@@ -179,8 +179,8 @@ test('102·201 잔액과 103 원천 연결은 허용하지만 자산을 손익 r
       label: '201호',
       receivableAccountId: receivable.id,
       advanceAccountId: advance.id,
-      receivable: '50000',
-      advance: '30000',
+      receivable: '-30000',
+      advance: '0',
       path: `/banking/monthly/2026-10/${settlementId(9904)}?month=2026-10`
     }],
     expenses: [{

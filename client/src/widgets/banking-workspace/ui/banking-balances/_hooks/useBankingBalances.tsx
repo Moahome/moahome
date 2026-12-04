@@ -14,8 +14,8 @@ import { useSession } from '@/entities/session';
 import { useManagementContext } from '@/features/enter-service';
 import {
   formatMonthRange,
-  getQueryMonthRange,
-  getMonthRangeQuery
+  getMonthRangeQuery,
+  setMonthRangeQuery
 } from '@/shared/lib/month-range';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -53,9 +53,13 @@ export function useBankingBalances({
   const cache = useQueryClient();
   const router = useRouter();
   const params = useSearchParams();
-  const range = getQueryMonthRange(params);
-  const month = range.endMonth;
-  const startMonth = range.startMonth;
+  const data = query.data!;
+  const month = data.month;
+  const startMonth = month;
+  const range = {
+    startMonth,
+    endMonth: month
+  };
   const periodLabel = formatMonthRange(range);
   const accountId = params.get('account') ?? 'ALL';
   const buildingFilter = params.get('building') ?? 'ALL';
@@ -106,7 +110,6 @@ export function useBankingBalances({
     openDownload
   } = useReportDownload();
 
-  const data = query.data!;
   // 공유한 정정 링크도 PC에서는 목록 위 모달로 열고 모바일에서는 기존 상세 경로를 사용합니다.
   useEffect(() => {
     const target = params.get('initial');
@@ -164,6 +167,8 @@ export function useBankingBalances({
     });
   const detailBuilding = data.buildings.find((b) => b.id === (buildingId ?? detail));
   const balanceQuery = getMonthRangeQuery(params, month);
+  if (balanceQuery.has('startMonth'))
+    setMonthRangeQuery(balanceQuery, range);
   if (selectedAccount)
     balanceQuery.set('account', selectedAccount.id);
   if (selectedBuilding)
@@ -303,7 +308,6 @@ export function useBankingBalances({
     context,
     router,
     params,
-    range,
     month,
     startMonth,
     accountId,

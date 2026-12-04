@@ -55,27 +55,14 @@ export const MANAGEMENT_NAVIGATION: ManagementMenuItem[] = [
     ]
   },
   {
-    id: 'billing',
-    label: '관리비 부과',
-    icon: 'receipt',
-    path: 'billing/monthly',
-    available: true
-  },
-  {
     id: 'banking',
     label: '통장 관리',
     icon: 'bank',
     children: [
       {
         id: 'transactions',
-        label: '통장 거래',
+        label: '통장 거래 내역',
         path: 'banking/transactions',
-        available: true
-      },
-      {
-        id: 'building-balances',
-        label: '잔고·정산',
-        path: 'banking/balances',
         available: true
       },
       {
@@ -90,19 +77,26 @@ export const MANAGEMENT_NAVIGATION: ManagementMenuItem[] = [
         path: 'banking/expenses',
         available: true
       },
+      {
+        id: 'building-balances',
+        label: '잔고·정산',
+        path: 'banking/balances',
+        available: true
+      },
     ]
+  },
+  {
+    id: 'billing',
+    label: '관리비 부과',
+    icon: 'receipt',
+    path: 'billing/monthly',
+    available: true
   },
   {
     id: 'accounting',
     label: '회계·정산',
     icon: 'closing',
     children: [
-      {
-        id: 'settlement',
-        label: '정산 현황',
-        path: 'accounting/settlement',
-        available: true
-      },
       {
         id: 'income-statement',
         label: '손익계산서',
@@ -120,7 +114,13 @@ export const MANAGEMENT_NAVIGATION: ManagementMenuItem[] = [
         label: '계정과목 설정',
         path: 'accounting/accounts',
         available: true
-      }
+      },
+      {
+        id: 'settlement',
+        label: '정산 현황',
+        path: 'accounting/settlement',
+        available: true
+      },
     ]
   },
   {

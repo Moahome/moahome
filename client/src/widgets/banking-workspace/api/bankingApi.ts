@@ -50,7 +50,7 @@ function validRows(rows: BankingTransaction[]): boolean {
       && row.incomeAllocation.allocations.length > 0 && row.incomeAllocation.allocations.every((a) => (a.buildingId === null || UUID.test(a.buildingId)) && typeof a.label === 'string' && AMOUNT.test(a.amount) && BigInt(a.amount) > BigInt(0))
       && row.incomeAllocation.allocations.reduce((sum, a) => sum + BigInt(a.amount), BigInt(0)) === BigInt(row.amount)))
     && (row.expense === null || (UUID.test(row.expense.id) && typeof row.expense.category === 'string'
-      && (row.expense.accountCode == null || (typeof row.expense.accountCode === 'string' && /^8\d{2}$/.test(row.expense.accountCode)))
+      && (row.expense.accountCode == null || (typeof row.expense.accountCode === 'string' && (/^8\d{2}$/.test(row.expense.accountCode) || (row.expense.accountCode === '102' && UUID.test(row.expense.refundPaymentId ?? '')))))
       && (row.expense.accountName == null || (typeof row.expense.accountName === 'string' && Boolean(row.expense.accountName.trim())))
       && ['EQUAL', 'RATIO', 'AMOUNT', 'PROPERTY'].includes(row.expense.mode) && Array.isArray(row.expense.allocations)
       && row.expense.allocations.every((a) => (a.buildingId === null || UUID.test(a.buildingId)) && typeof a.label === 'string' && AMOUNT.test(a.amount)))));
@@ -110,11 +110,17 @@ export async function previewBankingFile(propertyId: string, file: File, account
     timeoutMs: 60_000
   });
   if (!result || result.propertyId !== propertyId || !validRows(result.rows) || result.rows.length > 5000
+    || (result.alreadyCountedIds !== undefined && (!Array.isArray(result.alreadyCountedIds)
+      || result.alreadyCountedIds.some((id) => typeof id !== 'string' || !UUID.test(id))))
     || (result.period != null && (!/^\d{4}-\d{2}-\d{2}$/.test(result.period.from)
       || !/^\d{4}-\d{2}-\d{2}$/.test(result.period.to) || result.period.from > result.period.to))
     || !Number.isInteger(result.duplicateCount) || result.duplicateCount < 0 || !Number.isInteger(result.beforeCutoffCount) || result.beforeCutoffCount < 0) {
     throw new ApiError(200, 'INVALID_RESPONSE', '미리보기 응답을 확인할 수 없습니다.');
   }
+
+  const ids = new Set(result.rows.map((row) => row.id));
+  if (result.alreadyCountedIds?.some((id) => !ids.has(id)))
+    throw new ApiError(200, 'INVALID_RESPONSE', '미리보기 거래를 확인할 수 없습니다.');
 
   return result;
 }
@@ -255,6 +261,10 @@ export function bankingError(error: unknown): string {
     INVALID_BANK_ROW: '거래의 날짜·내용·입출금 금액을 확인해주세요.',
     EMPTY_BANK_FILE: '가져올 입출금 거래가 없어요.',
     BANK_ROW_LIMIT: '거래내역은 최대 5,000행까지 지원해요.',
+    PAYMENT_REFUND_EXCEEDS_AVAILABLE: '이미 충당하거나 환급한 금액이 있어요. 반환 가능한 잔액을 다시 확인해주세요.',
+    PAYMENT_REFUND_MATCH_CHANGED: '이름·금액이 일치하는 선입금이 변경됐어요. 자동 매칭 결과를 다시 확인해주세요.',
+    PAYMENT_REFUND_CONFLICT: '이미 분류한 출금이거나 반환할 수 없는 입금이에요. 최신 내역을 확인해주세요.',
+    PAYMENT_REQUEST_CONFLICT: '이미 처리한 요청과 내용이 달라요. 최신 내역을 확인해주세요.',
     INVALID_BANK_SELECTION: '선택과 파일이 일치하지 않아요. 미리보기를 다시 확인해주세요.',
     INVALID_EXPENSE_TARGET: '부담 동이 변경됐어요. 현재 관리대상의 동을 다시 선택해주세요.',
     INVALID_EXPENSE_ALLOCATION: '지출명·부담할 곳·금액을 확인해주세요.',

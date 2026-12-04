@@ -6,6 +6,7 @@ import {
 } from '@/shared/ui/client-modal';
 
 import {
+  useCallback,
   useState,
   type ReactNode
 } from 'react';
@@ -34,11 +35,15 @@ export function PaymentDetail({
     busy: workspaceBusy
   } = usePaymentWorkspace();
   const [supplementBusy, setSupplementBusy] = useState(false);
+  const [actionClose, setActionClose] = useState<(() => void) | null>(null);
+  const changeAction = useCallback((close: (() => void) | null) => setActionClose(() => close), []);
+  const confirming = presentation === 'modal' && Boolean(actionClose);
   const busy = workspaceBusy || supplementBusy;
   const Title = presentation === 'page' ? 'h1' : 'h2';
   const content = (
     <>
       <header
+        hidden={confirming}
         className={styles.header}
       >
         <div>
@@ -64,6 +69,8 @@ export function PaymentDetail({
       >
         <PaymentEditor
           paymentId={paymentId}
+          presentation={presentation}
+          onActionChange={changeAction}
           onProcessed={onProcessed}
           disabled={supplementBusy}
         >
@@ -85,9 +92,10 @@ export function PaymentDetail({
   return (
     <ClientModal
       className={styles.modal}
-      onClose={onClose}
+      onClose={actionClose ?? onClose}
       busy={busy}
-      aria-labelledby={'payment-detail-title'}
+      data-confirming={confirming || undefined}
+      aria-labelledby={confirming ? 'payment-action-title' : 'payment-detail-title'}
       closeOnOutsideClick
     >
       {content}

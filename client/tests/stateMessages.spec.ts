@@ -1,3 +1,4 @@
+import { emptyBankingBalanceFixture } from './support/banking';
 import { emptyDashboardFixture } from './support/dashboard';
 import {
   expect,
@@ -136,6 +137,7 @@ if (process.env.MOAHOME_MAINTENANCE_MODE === 'true') {
         rows: [],
         rules: [],
       });
+      if (path.endsWith('/banking/balances')) return json(route, emptyBankingBalanceFixture(route.request().url()));
       throw new Error(`Unexpected API ${path}`);
     });
   });

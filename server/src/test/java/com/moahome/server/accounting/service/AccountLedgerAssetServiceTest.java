@@ -42,7 +42,7 @@ class AccountLedgerAssetServiceTest {
 	private final Account advance = new Account(UUID.randomUUID(), "201", "선수금", "liability", "ADVANCE_RECEIPT");
 
 	@Test
-	void receiptsReduceReceivablesAndOnlyExcessBecomesAdvanceUntilFutureChargeDate() {
+	void fullReceiptsCreateNegativeReceivablesWithoutDuplicateAdvanceOrApplicationEntries() {
 		when(billing.receivables(property)).thenReturn(List.of(charge(october, "2026-10-01", "50000"),
 			charge(november, "2026-11-01", "50000")));
 		PaymentResponse.Payment confirmed = payment("CONFIRMED", "120000", List.of(
@@ -50,16 +50,15 @@ class AccountLedgerAssetServiceTest {
 		when(payments.workspace(actor, property)).thenReturn(ledger(List.of(confirmed, payment("CANCELED", "999999", List.of()))));
 		when(balances.workspace(actor, property, "2026-10", "2026-11", null)).thenReturn(balance(List.of()));
 		var debt = service.get(actor, property, source(), receivable.id(), null);
-		assertThat(debt).hasSize(4);
+		assertThat(debt).hasSize(3);
 		assertThat(debt.stream().map(row -> new BigDecimal(row.amount())).reduce(BigDecimal.ZERO, BigDecimal::add))
-			.isEqualByComparingTo("0");
+			.isEqualByComparingTo("-20000");
 		assertThat(debt).anySatisfy(row -> {
-			assertThat(row.source().date()).isEqualTo(LocalDate.parse("2026-11-01"));
-			assertThat(row.amount()).isEqualTo("-50000");
+			assertThat(row.source().date()).isEqualTo(LocalDate.parse("2026-10-15"));
+			assertThat(row.amount()).isEqualTo("-120000");
 		});
 		var credit = service.get(actor, property, source(), advance.id(), null);
-		assertThat(credit).extracting(row -> row.amount()).containsExactly("70000", "-50000");
-		assertThat(credit).extracting(row -> row.source().date()).containsExactly(LocalDate.parse("2026-10-15"), LocalDate.parse("2026-11-01"));
+		assertThat(credit).isEmpty();
 		assertThat(service.get(actor, property, source(), advance.id(), UUID.randomUUID())).isEmpty();
 	}
 
@@ -79,15 +78,18 @@ class AccountLedgerAssetServiceTest {
 			ledger.accounts(), ledger.units(), ledger.charges(), ledger.payments(), ledger.history(),
 			List.of(new PaymentResponse.OpeningCredit(UUID.randomUUID(), unit, LocalDate.parse("2026-10-01"), "70000",
 				List.of(new PaymentResponse.Allocation(november, "50000")))), ledger.buildings()));
-		var credit = service.get(actor, property, source(), advance.id(), null);
-		assertThat(credit).extracting(row -> row.amount()).containsExactly("70000", "-50000");
-		assertThat(credit).allMatch(row -> row.source().kind().equals("OPENING_CREDIT"));
+		assertThat(service.get(actor, property, source(), advance.id(), null)).isEmpty();
 		UUID payment = UUID.randomUUID();
 		BankingBalanceResponse.External external = new BankingBalanceResponse.External(UUID.randomUUID(), "외부 업체", "수리비",
 			LocalDate.parse("2026-10-03"), "100000", "30000", "70000", List.of(new BankingBalanceResponse.Recovery(
 				UUID.randomUUID(), payment, LocalDate.parse("2026-11-05"), "업체", "30000")), true, 1);
 		when(balances.workspace(actor, property, "2026-10", "2026-11", null)).thenReturn(balance(List.of(external)));
 		var debt = service.get(actor, property, source(), receivable.id(), null);
+		assertThat(debt).filteredOn(row -> row.source().kind().equals("OPENING_CREDIT")).singleElement()
+			.satisfies(row -> {
+				assertThat(row.amount()).isEqualTo("-70000");
+				assertThat(row.source().date()).isEqualTo(LocalDate.parse("2026-10-01"));
+			});
 		assertThat(debt).filteredOn(row -> row.source().kind().equals("EXTERNAL")).singleElement()
 			.satisfies(row -> assertThat(row.amount()).isEqualTo("100000"));
 		assertThat(debt).anyMatch(row -> row.amount().equals("-30000") && row.source().path().endsWith(payment.toString()));

@@ -3,7 +3,7 @@
   gap: 16px;
   border: 0;
   margin: 0;
-  padding: 24px;
+  padding: var(--editor-inset);
   background: var(--card);
 
   legend {
@@ -14,6 +14,7 @@
 }
 
 .editor-modal {
+  --editor-inset: 24px;
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   margin: auto;
@@ -39,7 +40,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px;
+  padding: 22px var(--editor-inset);
   flex-shrink: 0;
 
   > div {
@@ -73,7 +74,7 @@
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  margin: 0 24px;
+  margin-inline: var(--editor-inset);
   padding: 20px;
   font-size: 14px;
   border-radius: 12px;
@@ -114,7 +115,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  padding: 16px 24px;
+  padding: 16px var(--editor-inset);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -149,8 +150,8 @@
 
 .transfer-settings {
   display: grid;
-  margin: 20px 24px 0;
-  padding: 20px 0 24px;
+  margin: 20px var(--editor-inset) 0;
+  padding-top: 20px;
   border-top: 1px solid var(--border);
 
   input {
@@ -162,48 +163,22 @@
   }
 }
 
+.outgoing-settings {
+  display: grid;
+  gap: 20px;
+  padding: 20px var(--editor-inset) 0;
+
+  &:last-child {
+    padding-bottom: var(--editor-inset);
+  }
+}
+
 @media (max-width: 767px) {
-  .transfer-settings {
-    margin-right: 16px;
-    margin-left: 16px;
+  .editor-modal {
+    --editor-inset: 16px;
   }
 
   .original-info {
-    margin-right: 16px;
-    margin-left: 16px;
-  }
-
-  .editor-header,
-  .original-info,
-  .receipt-editor,
-  .editor-actions {
-    padding-right: 16px;
-    padding-left: 16px;
-  }
-}
-
-.receipt-editor {
-  display: grid;
-  gap: 16px;
-  border: 0;
-  margin: 0;
-  padding: 24px;
-  background: var(--card);
-
-  legend {
-    float: left;
-    width: 100%;
-    font-weight: 700;
-  }
-}
-
-@media (max-width: 767px) {
-
-  .editor-header,
-  .original-info,
-  .receipt-editor,
-  .editor-actions {
-    padding-right: 16px;
-    padding-left: 16px;
+    padding-inline: 16px;
   }
 }

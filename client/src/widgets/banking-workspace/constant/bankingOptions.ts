@@ -61,7 +61,7 @@ export const BANKING_PROCESSING_OPTIONS = [{
   label: '계좌 간 이체'
 }] as const;
 export const BANKING_VIEW_TITLES = {
-  transactions: '통장 거래',
+  transactions: '통장 거래 내역',
   expenses: '지출 내역',
   upload: '거래내역 가져오기'
 };

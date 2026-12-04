@@ -294,6 +294,9 @@ class IncomeStatementServiceTest {
 		assertThat(DefaultAccount.INSURANCE.getCode()).isEqualTo("812");
 		assertThat(DefaultAccount.matchExpense("811")).contains(DefaultAccount.MISCELLANEOUS);
 		assertThat(DefaultAccount.MISCELLANEOUS.getCode()).isEqualTo("813");
+		assertThat(DefaultAccount.MISCELLANEOUS.getName()).isEqualTo("기타비");
+		assertThat(DefaultAccount.matchExpense("기타비")).contains(DefaultAccount.MISCELLANEOUS);
+		assertThat(DefaultAccount.matchExpense("잡비")).contains(DefaultAccount.MISCELLANEOUS);
 		assertThat(DefaultAccount.matchExpense("정화조 ((국민 계좌) 업체)")).contains(DefaultAccount.SEPTIC);
 		assertThat(DefaultAccount.matchExpense("청소비 및 수선비")).isEmpty();
 		assertThat(DefaultAccount.matchExpense("거래처만 있음")).isEmpty();
@@ -347,7 +350,7 @@ class IncomeStatementServiceTest {
 	}
 
 
-	/** 모르는 지출·동일 이름의 복수 후보를 잡비나 첫 과목으로 추정하지 않습니다. */
+	/** 모르는 지출·동일 이름의 복수 후보를 기타비나 첫 과목으로 추정하지 않습니다. */
 	@Test
 	void unknownOrAmbiguousExpenseNamesRemainUnmatched() {
 		assertThat(ExpenseAccountService.match("모르는 지출", List.of(cost))).isNull();

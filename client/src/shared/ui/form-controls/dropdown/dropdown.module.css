@@ -25,6 +25,13 @@
     padding-right: 64px;
   }
 
+  .leading-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-right: 8px;
+    color: var(--sub-text);
+  }
+
   &:disabled {
     cursor: not-allowed;
   }

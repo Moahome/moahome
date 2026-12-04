@@ -56,7 +56,7 @@ export function BalanceOverview({
       key: 'building',
       header: '동',
       render: (b) => (
-        <strong>
+        <>
           {b.label}
           {!b.active && (
             <small
@@ -65,7 +65,7 @@ export function BalanceOverview({
               보관된 동
             </small>
           )}
-        </strong>
+        </>
       )
     },
     {

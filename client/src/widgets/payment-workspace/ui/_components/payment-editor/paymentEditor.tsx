@@ -36,6 +36,8 @@ import type {
 } from '../../../model/paymentPreviewTypes';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
 import styles from './paymentEditor.module.css';
+import { PaymentRefundHistory } from '../payment-refund-history/paymentRefundHistory';
+import { usePaymentAction } from './_hooks/usePaymentAction';
 
 export function getPaymentStatusLabel(payment: PreviewPayment): string {
   const labels = {
@@ -55,8 +57,12 @@ export function PaymentEditor({
   paymentId,
   onProcessed,
   disabled = false,
+  presentation = 'page',
+  onActionChange,
   children
 }: {
+  presentation?: 'modal' | 'page';
+  onActionChange?: (close: (() => void) | null) => void;
   children?: ReactNode;
   disabled?: boolean;
 paymentId: string;
@@ -75,7 +81,9 @@ onProcessed?: (id: string, status: PreviewPayment['status'], receiptType?: Previ
   });
   const [error, setError] = useState<{ message: string;
 id: number } | null>(null);
-  const [action, setAction] = useState<string | null>(null);
+  const {
+    action, openAction: showAction, closeAction, closeRef
+  } = usePaymentAction(onActionChange, () => setError(null));
   const [reason, setReason] = useState('');
   const [receiptType, setReceiptType] = useState<'HOUSEHOLD' | 'OTHER'>(payment.receiptType ?? 'HOUSEHOLD');
   const [category, setCategory] = useState(payment.incomeCategory ?? '');
@@ -88,7 +96,7 @@ id: number } | null>(null);
   const candidates = getPreviewDuplicateCandidates(ledger, payment);
   const linkedBank = ledger.payments.find((item) => item.bankTransactionId === payment.bankTransactionId && item.linkedPaymentId === payment.id);
 
-  /** 보류·삭제·원본 연결도 별도 확인창에서 검토하며 실패하면 현재 초안을 보존합니다. */
+  /** 확정·보류·취소·원본 연결을 확인 단계에서 처리하며 실패하면 현재 초안을 보존합니다. */
   async function performAction() {
     let failure: string | null = null;
     if (action === 'other-income')
@@ -139,7 +147,7 @@ id: number } | null>(null);
       return;
     }
     setError(null);
-    setAction(null);
+    closeAction();
     if (action === 'confirm' || action === 'other-income')
       onProcessed?.(paymentId, 'CONFIRMED', receiptType);
     if (action === 'cancel')
@@ -153,72 +161,152 @@ id: number } | null>(null);
   function openAction(next: string) {
     setReason('');
     setError(null);
-    setAction(next);
+    showAction(next);
   }
+
+  const actionContent = (
+    <div
+      className={styles['action-content']}
+    >
+      <div
+        className={styles['modal-header']}
+      >
+        <h2
+          id={'payment-action-title'}
+        >
+          {action === 'other-income' ? '기타 입금으로 확정할까요?' : action === 'confirm' ? '이 내용으로 반영할까요?' : action === 'cancel' ? (otherIncome ? '기타 입금 확정을 취소할까요?' : '납부를 취소할까요?') : action === 'hold' ? '입금을 보류할까요?' : '기존 수납에 연결할까요?'}
+        </h2>
+        <ModalCloseButton
+          aria-label={'처리 확인 닫기'}
+          disabled={busy}
+          ref={closeRef}
+          onClick={closeAction}
+        />
+      </div>
+      <p>
+        {payment.payer}
+        {' '}
+        ·
+        {' '}
+        {payment.date}
+        {' '}
+        ·
+        {' '}
+        {formatWon(payment.amount)}
+      </p>
+      {action === 'confirm' && (
+      <p>
+        {ledger.units.find((unit) => unit.id === unitId)?.label}
+        에 입금 전액을 누적 반영합니다. 남는 금액은 선입금으로 보관합니다.
+      </p>
+      )}
+      {action === 'other-income' && (
+      <p>
+        {category.trim()}
+        {' '}
+        항목으로 기록합니다. 세대 납부에는 반영하지 않습니다.
+      </p>
+      )}
+      {action?.startsWith('link:') && (
+      <p>
+        은행 원본을 기존 수납에 연결합니다. 수납액과 월별 반영액은 늘어나지 않습니다.
+      </p>
+      )}
+      {action === 'cancel' && (
+      <p>
+        {otherIncome ? '기타 입금 합계에서 제외하고 은행 입금은 확인 필요로 돌아갑니다. 기존 분류는 취소 이력에 남습니다.' : '확정한 납부를 취소합니다. 수납 금액은 누적 합계에서 빠지고 은행 입금은 확인 필요로 돌아갑니다.'}
+      </p>
+      )}
+      {(action === 'hold' || action === 'cancel') && (
+      <Input
+        label={action === 'cancel' ? '취소 사유' : '보류 사유'}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        required
+      />
+      )}
+      <div
+        className={styles.actions}
+      >
+        <Button
+          loading={busy}
+          variant={action === 'cancel' ? 'outline' : 'primary'}
+          tone={action === 'cancel' ? 'danger' : undefined}
+          onClick={performAction}
+        >
+          {action === 'cancel' ? (otherIncome ? '확정 취소' : '납부 취소') : '확인'}
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <section
       className={styles.editor}
       aria-label={'입금 처리 상세'}
     >
-      <header
-        className={styles.heading}
+      <div
+        className={styles.details}
+        hidden={Boolean(action) && presentation === 'modal'}
       >
-        <div>
-          <p>
-            {payment.source === 'MANUAL' ? '수동 등록' : '은행 업로드'}
-          </p>
-          <h2>
-            {formatWon(payment.amount)}
-          </h2>
-        </div>
-        <span
-          className={styles.badge}
-          data-status={payment.status}
+        <header
+          className={styles.heading}
         >
-          {getPaymentStatusLabel(payment)}
-        </span>
-      </header>
-      <section
-        className={styles.source}
-      >
-        <h3>
-          입금 원본
-        </h3>
-        <dl>
           <div>
-            <dt>
-              입금 계좌
-            </dt>
-            <dd>
-              {getBankAccountLabel(ledger.accounts.find((item) => item.id === payment.accountId))}
-            </dd>
+            <p>
+              {payment.source === 'MANUAL' ? '수동 등록' : '은행 업로드'}
+            </p>
+            <h2>
+              {formatWon(payment.amount)}
+            </h2>
           </div>
-          <div>
-            <dt>
-              입금일
-            </dt>
-            <dd>
-              {payment.date.replaceAll('-', '.')}
-            </dd>
-          </div>
-          <div>
-            <dt>
-              입금자명
-            </dt>
-            <dd>
-              {formatBuildingUnitText(payment.payer)}
-            </dd>
-          </div>
-          <div>
-            <dt>
-              은행 거래
-            </dt>
-            <dd>
-              {payment.bankTransactionId ? '연결됨' : '미연결'}
-            </dd>
-          </div>
-          {payment.memo && (
+          <span
+            className={styles.badge}
+            data-status={payment.status}
+          >
+            {getPaymentStatusLabel(payment)}
+          </span>
+        </header>
+        <section
+          className={styles.source}
+        >
+          <h3>
+            입금 원본
+          </h3>
+          <dl>
+            <div>
+              <dt>
+                입금 계좌
+              </dt>
+              <dd>
+                {getBankAccountLabel(ledger.accounts.find((item) => item.id === payment.accountId))}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                입금일
+              </dt>
+              <dd>
+                {payment.date.replaceAll('-', '.')}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                입금자명
+              </dt>
+              <dd>
+                {formatBuildingUnitText(payment.payer)}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                은행 거래
+              </dt>
+              <dd>
+                {payment.bankTransactionId ? '연결됨' : '미연결'}
+              </dd>
+            </div>
+            {payment.memo && (
             <div>
               <dt>
                 은행 메모
@@ -227,9 +315,9 @@ id: number } | null>(null);
                 {formatBuildingUnitText(payment.memo)}
               </dd>
             </div>
-          )}
-        </dl>
-        {linkedBank && (
+            )}
+          </dl>
+          {linkedBank && (
           <p>
             연결한 원본:
             {linkedBank.id}
@@ -243,21 +331,24 @@ id: number } | null>(null);
             ·
             {formatWon(linkedBank.amount)}
           </p>
-        )}
-        {payment.holdReason && (
+          )}
+          {payment.holdReason && (
           <p>
             보류 사유:
             {payment.holdReason}
           </p>
-        )}
-        {payment.cancelReason && (
+          )}
+          {payment.cancelReason && (
           <p>
             취소 사유:
             {payment.cancelReason}
           </p>
-        )}
-      </section>
-      {pending && payment.source === 'BANK_IMPORT' && (
+          )}
+        </section>
+        <PaymentRefundHistory
+          paymentId={paymentId}
+        />
+        {pending && payment.source === 'BANK_IMPORT' && (
         <SelectDropdown
           label={'입금 분류'}
           value={receiptType}
@@ -273,126 +364,126 @@ id: number } | null>(null);
             label: '기타 입금'
           }]}
         />
-      )}
-      {otherIncome ? (
-        <section
-          className={styles['other-income']}
-          aria-label={'기타 입금 분류'}
-        >
-          <h3>
-            {pending ? '기타 입금' : '입금 분류'}
-          </h3>
-          {pending ? (
-            <>
-              <Input
-                label={'입금 항목'}
-                value={category}
-                maxLength={100}
-                required
-                placeholder={'예: 전기료, 예금이자'}
-                onChange={(event) => setCategory(event.target.value)}
-              />
-              <Input
-                label={'메모'}
-                value={note}
-                maxLength={500}
-                placeholder={'입금 목적이나 확인한 내용을 남겨주세요'}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </>
-          ) : (
-            <div
-              className={styles.classification}
-            >
+        )}
+        {otherIncome ? (
+          <section
+            className={styles['other-income']}
+            aria-label={'기타 입금 분류'}
+          >
+            <h3>
+              {pending ? '기타 입금' : '입금 분류'}
+            </h3>
+            {pending ? (
+              <>
+                <Input
+                  label={'입금 항목'}
+                  value={category}
+                  maxLength={100}
+                  required
+                  placeholder={'예: 전기료, 예금이자'}
+                  onChange={(event) => setCategory(event.target.value)}
+                />
+                <Input
+                  label={'메모'}
+                  value={note}
+                  maxLength={500}
+                  placeholder={'입금 목적이나 확인한 내용을 남겨주세요'}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </>
+            ) : (
               <div
-                className={styles['classification-item']}
+                className={styles.classification}
               >
-                <span
-                  className={styles['classification-icon']}
+                <div
+                  className={styles['classification-item']}
                 >
-                  <ServiceIcon
-                    name={'receipt'}
-                    size={22}
-                  />
-                </span>
-                <dl>
-                  <dt>
-                    입금 항목
-                  </dt>
-                  <dd
-                    className={styles.category}
+                  <span
+                    className={styles['classification-icon']}
                   >
-                    <span>
-                      기타 입금
-                    </span>
                     <ServiceIcon
-                      name={'chevron'}
-                      direction={'right'}
-                      size={16}
+                      name={'receipt'}
+                      size={22}
                     />
-                    <strong>
-                      {payment.incomeCategory || '—'}
-                    </strong>
-                  </dd>
-                </dl>
-              </div>
-              <div
-                className={styles['classification-item']}
-              >
-                <span
-                  className={styles['classification-icon']}
+                  </span>
+                  <dl>
+                    <dt>
+                      입금 항목
+                    </dt>
+                    <dd
+                      className={styles.category}
+                    >
+                      <span>
+                        기타 입금
+                      </span>
+                      <ServiceIcon
+                        name={'chevron'}
+                        direction={'right'}
+                        size={16}
+                      />
+                      <strong>
+                        {payment.incomeCategory || '—'}
+                      </strong>
+                    </dd>
+                  </dl>
+                </div>
+                <div
+                  className={styles['classification-item']}
                 >
-                  <ServiceIcon
-                    name={'document'}
-                    size={22}
-                  />
-                </span>
-                <dl>
-                  <dt>
-                    메모
-                  </dt>
-                  <dd>
-                    {payment.incomeNote || '등록된 메모가 없습니다.'}
-                  </dd>
-                </dl>
+                  <span
+                    className={styles['classification-icon']}
+                  >
+                    <ServiceIcon
+                      name={'document'}
+                      size={22}
+                    />
+                  </span>
+                  <dl>
+                    <dt>
+                      메모
+                    </dt>
+                    <dd>
+                      {payment.incomeNote || '등록된 메모가 없습니다.'}
+                    </dd>
+                  </dl>
+                </div>
               </div>
-            </div>
-          )}
-          {Boolean(manualAllocation?.allocations.length) && (
+            )}
+            {Boolean(manualAllocation?.allocations.length) && (
             <IncomeAllocationSummary
               total={payment.amount}
               allocations={manualAllocation!.allocations}
               active={['CONFIRMED', 'OPENING'].includes(payment.status)}
             />
-          )}
-          {pending && candidates.length > 0 && (
+            )}
+            {pending && candidates.length > 0 && (
             <p>
               같은 수동 수납이 있습니다. 세대 납부에서 기존 수납 연결 여부를 먼저 확인해주세요.
             </p>
+            )}
+          </section>
+        ) : pending ? (
+          <SelectDropdown
+            label={'반영할 세대'}
+            placeholder={ledger.units.some((unit) => unit.buildingName) ? '이름 또는 동·호수로 검색' : '이름 또는 호수로 검색'}
+            value={unitId}
+            onChange={(value) => {
+              setDraft({
+                unitId: value
+              });
+              setError(null);
+            }}
+            options={getPreviewUnitSearchOptions(ledger)}
+          />
+        )
+          : (
+            <p
+              className={styles['unit-name']}
+            >
+              {formatBuildingUnitText(ledger.units.find((unit) => unit.id === unitId)?.label ?? '세대 미지정')}
+            </p>
           )}
-        </section>
-      ) : pending ? (
-        <SelectDropdown
-          label={'반영할 세대'}
-          placeholder={ledger.units.some((unit) => unit.buildingName) ? '이름 또는 동·호수로 검색' : '이름 또는 호수로 검색'}
-          value={unitId}
-          onChange={(value) => {
-            setDraft({
-              unitId: value
-            });
-            setError(null);
-          }}
-          options={getPreviewUnitSearchOptions(ledger)}
-        />
-      )
-        : (
-          <p
-            className={styles['unit-name']}
-          >
-            {formatBuildingUnitText(ledger.units.find((unit) => unit.id === unitId)?.label ?? '세대 미지정')}
-          </p>
-        )}
-      {!otherIncome && candidates.length > 0 && (
+        {!otherIncome && candidates.length > 0 && (
         <section
           className={styles.duplicate}
           aria-label={'기존 수동 수납 후보'}
@@ -447,8 +538,8 @@ id: number } | null>(null);
             placeholder={'은행에서 별도 거래임을 확인한 근거'}
           />
         </section>
-      )}
-      {!otherIncome && (
+        )}
+        {!otherIncome && (
         <section
           className={styles.summary}
           aria-label={'누적 수납 미리보기'}
@@ -504,15 +595,20 @@ id: number } | null>(null);
           <p>
             입금 전액을 세대에 누적합니다. 미납이 없으면 선입금으로 보관하고 다음 관리비에 반영합니다.
           </p>
+          {totals.refunded > BigInt(0) && <p>
+            누적 입금 중
+            {formatWon(totals.refunded)}
+            을 환급했습니다. 미납·선입금은 환급액을 제외한 잔액입니다.
+          </p>}
           {payment.status === 'CANCELED' && (
             <p>
               취소된 입금은 누적 수납액에 포함되지 않습니다.
             </p>
           )}
         </section>
-      )}
-      {children}
-      {otherIncome && (
+        )}
+        {children}
+        {otherIncome && (
         <p
           className={styles['income-notice']}
         >
@@ -522,27 +618,27 @@ id: number } | null>(null);
           />
           세대 관리비 납부액·미납액·선입금에 포함하지 않고 별도로 관리합니다.
         </p>
-      )}
-      <div
-        className={[styles.actions, otherIncome && styles.footer].filter(Boolean).join(' ')}
-      >
-        {pending && (
+        )}
+        <div
+          className={[styles.actions, otherIncome && styles.footer].filter(Boolean).join(' ')}
+        >
+          {pending && (
           <Button
             disabled={busy || (otherIncome ? !category.trim() || candidates.length > 0 : !unitId || (candidates.length > 0 && !draft.separateReason?.trim()))}
             onClick={() => openAction(otherIncome ? 'other-income' : 'confirm')}
           >
             {otherIncome ? '기타 입금 확정' : '수납 확정'}
           </Button>
-        )}
-        {pending && payment.source === 'BANK_IMPORT' && (
+          )}
+          {pending && payment.source === 'BANK_IMPORT' && (
           <Button
             variant={'outline'}
             onClick={() => openAction('hold')}
           >
             보류
           </Button>
-        )}
-        {payment.status === 'ON_HOLD' && (
+          )}
+          {payment.status === 'ON_HOLD' && (
           <Button
             onClick={async () => {
               const failure = await update({
@@ -562,8 +658,8 @@ id: number } | null>(null);
           >
             보류 해제
           </Button>
-        )}
-        {payment.status === 'CONFIRMED' && (
+          )}
+          {payment.status === 'CONFIRMED' && (
           <Button
             variant={'outline'}
             tone={'danger'}
@@ -572,102 +668,20 @@ id: number } | null>(null);
           >
             {otherIncome ? '확정 취소' : '납부 취소'}
           </Button>
-        )}
+          )}
 
+        </div>
       </div>
-      {action && (
+      {action && (presentation === 'modal' ? actionContent : (
         <ClientModal
           className={styles.modal}
-          onClose={() => {
-            setAction(null);
-            setError(null);
-          }}
+          onClose={closeAction}
           busy={busy}
           aria-labelledby={'payment-action-title'}
         >
-          <div
-            className={styles['modal-header']}
-          >
-            <h2
-              id={'payment-action-title'}
-            >
-              {action === 'other-income' ? '기타 입금으로 확정할까요?' : action === 'confirm' ? '이 내용으로 반영할까요?' : action === 'cancel' ? (otherIncome ? '기타 입금 확정을 취소할까요?' : '납부를 취소할까요?') : action === 'hold' ? '입금을 보류할까요?' : '기존 수납에 연결할까요?'}
-            </h2>
-            <ModalCloseButton
-              aria-label={'처리 확인 닫기'}
-              disabled={busy}
-              onClick={() => {
-                setAction(null);
-                setError(null);
-              }}
-            />
-          </div>
-          <p>
-            {payment.payer}
-            {' '}
-            ·
-            {' '}
-            {payment.date}
-            {' '}
-            ·
-            {' '}
-            {formatWon(payment.amount)}
-          </p>
-          {action === 'confirm' && (
-            <p>
-              {ledger.units.find((unit) => unit.id === unitId)?.label}
-              에 입금 전액을 누적 반영합니다. 남는 금액은 선입금으로 보관합니다.
-            </p>
-          )}
-          {action === 'other-income' && (
-            <p>
-              {category.trim()}
-              {' '}
-              항목으로 기록합니다. 세대 납부에는 반영하지 않습니다.
-            </p>
-          )}
-          {action?.startsWith('link:') && (
-            <p>
-              은행 원본을 기존 수납에 연결합니다. 수납액과 월별 반영액은 늘어나지 않습니다.
-            </p>
-          )}
-          {action === 'cancel' && (
-            <p>
-              {otherIncome ? '기타 입금 합계에서 제외하고 은행 입금은 확인 필요로 돌아갑니다. 기존 분류는 취소 이력에 남습니다.' : '확정한 납부를 취소합니다. 수납 금액은 누적 합계에서 빠지고 은행 입금은 확인 필요로 돌아갑니다.'}
-            </p>
-          )}
-          {(action === 'hold' || action === 'cancel') && (
-            <Input
-              label={action === 'cancel' ? '취소 사유' : '보류 사유'}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              required
-            />
-          )}
-          <div
-            className={styles.actions}
-          >
-            <Button
-              variant={'outline'}
-              disabled={busy}
-              onClick={() => {
-                setAction(null);
-                setError(null);
-              }}
-            >
-              취소
-            </Button>
-            <Button
-              loading={busy}
-              variant={action === 'cancel' ? 'outline' : 'primary'}
-              tone={action === 'cancel' ? 'danger' : undefined}
-              onClick={performAction}
-            >
-              {action === 'cancel' ? (otherIncome ? '확정 취소' : '납부 취소') : '확인'}
-            </Button>
-          </div>
+          {actionContent}
         </ClientModal>
-      )}
+      ))}
       {error && (
         <Toast
           key={error.id}

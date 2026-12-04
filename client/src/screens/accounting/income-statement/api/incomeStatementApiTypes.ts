@@ -81,7 +81,9 @@ export interface AccountingHouseholdBalance {
   label: string;
   receivableAccountId: string;
   advanceAccountId: string;
+  /** 102 세대 잔액: 미납은 양수, 과납은 음수입니다. */
   receivable: string;
+  /** 이전 응답과의 호환 필드이며 현재 서버는 0을 반환합니다. */
   advance: string;
   path: string;
 }
@@ -118,14 +120,6 @@ export interface IncomeStatementQuery {
 export interface ConfigureAccountingRequest {
   startMonth: string;
   fiscalYearStartMonth: number;
-}
-
-export interface ReviewAccountingExpenseRequest {
-  accountId: string;
-  recognitionMonth?: string;
-  expectedRevision: number;
-  reason?: string;
-  counterpartPaymentId?: string;
 }
 
 export interface ReviewAccountingRevenueRequest {

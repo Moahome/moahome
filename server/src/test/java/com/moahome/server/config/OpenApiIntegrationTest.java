@@ -54,6 +54,7 @@ import com.moahome.server.membership.service.ResidentJoinCodeService;
 import com.moahome.server.payment.service.CumulativePaymentService;
 import com.moahome.server.payment.service.PayerMatchService;
 import com.moahome.server.payment.service.PaymentService;
+import com.moahome.server.payment.service.PaymentRefundService;
 import com.moahome.server.property.repo.PropertyRegistrationLock;
 import com.moahome.server.property.service.ManagementAccessService;
 import com.moahome.server.property.service.PropertyRegistrationService;
@@ -147,6 +148,9 @@ class OpenApiIntegrationTest {
 
 	@MockitoBean
 	private ResidentJoinCodeService residentJoinCodes;
+
+	@MockitoBean
+	private PaymentRefundService paymentRefunds;
 
 	@MockitoBean
 	private PaymentService payments;

@@ -1,3 +1,4 @@
+import { emptyBankingBalanceFixture } from './support/banking';
 import { emptyDashboardFixture } from './support/dashboard';
 import {
   expect,
@@ -226,6 +227,7 @@ for (const endpoint of ['banking/workspace', 'payments/workspace', 'residents'])
         }
         if (path.endsWith('/payments/workspace')) return json(route, ledger);
         if (path.endsWith('/banking/workspace')) return json(route, bank);
+        if (path.endsWith('/banking/balances')) return json(route, emptyBankingBalanceFixture(route.request().url()));
         if (path.endsWith('/residents')) return json(route, residents);
         throw new Error(`Unexpected API ${path}`);
       });

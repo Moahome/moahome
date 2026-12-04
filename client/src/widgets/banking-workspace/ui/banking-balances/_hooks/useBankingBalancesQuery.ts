@@ -9,15 +9,14 @@ import { getBankingBalances } from '../../../api/bankingBalanceApi';
 export function useBankingBalancesQuery(propertyId: string) {
   const session = useSession();
   const params = useSearchParams();
-  const range = getQueryMonthRange(params);
-  const month = range.endMonth;
-  const startMonth = range.startMonth;
+  // 이전 기간 주소로 들어와도 마지막 한 달의 잔고만 요청합니다.
+  const month = getQueryMonthRange(params).endMonth;
   const accountId = params.get('account') ?? 'ALL';
   const query = useQuery({
-    queryKey: ['banking-balances', session.data?.id, propertyId, month, accountId, startMonth],
+    queryKey: ['banking-balances', session.data?.id, propertyId, month, accountId, month],
     queryFn: ({
       signal
-    }) => getBankingBalances(propertyId, month, accountId === 'ALL' ? undefined : accountId, signal, startMonth),
+    }) => getBankingBalances(propertyId, month, accountId === 'ALL' ? undefined : accountId, signal),
     enabled: Boolean(session.data),
     retry: false,
     gcTime: 0

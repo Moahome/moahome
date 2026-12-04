@@ -98,6 +98,7 @@ export type BankingPreview = {
   rows: BankingTransaction[];
   duplicateCount: number;
   beforeCutoffCount: number;
+  alreadyCountedIds?: string[];
   period?: {
     from: string;
     to: string;
@@ -107,6 +108,9 @@ export type BankingPreview = {
 export type BankingSelection = {
   id: string;
   manualExpenseId?: string;
+  automaticRefund?: boolean;
+  refundPaymentId?: string;
+  refundRequestId?: string;
   unitId?: string;
   incomeCategory?: string;
   incomeNote?: string;

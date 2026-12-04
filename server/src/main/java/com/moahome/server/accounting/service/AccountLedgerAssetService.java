@@ -54,15 +54,14 @@ public class AccountLedgerAssetService {
 			.forEach(account -> roles.put(account.systemKey(), account));
 		boolean bank = selected(roles.get(DefaultAccount.BANK.getSystemKey()), accountId);
 		boolean receivable = selected(roles.get(DefaultAccount.RECEIVABLE.getSystemKey()), accountId);
-		boolean advance = selected(roles.get(DefaultAccount.ADVANCE_RECEIPT.getSystemKey()), accountId);
 		// 이체는 기존 저장 구조에 systemKey가 없어 기본 enum 코드로 조회하고 실제 posting의 계정 FK를 우선합니다.
 		boolean transfer = accountId == null || source.accounts().stream()
 			.anyMatch(account -> account.id().equals(accountId) && account.code().equals(DefaultAccount.BANK_TRANSFER.getCode()));
 		if (bank || transfer)
 			appendBank(actor, property, source, buildingId, roles.get(DefaultAccount.BANK.getSystemKey()), bank, transfer, result);
-		if (receivable || advance)
+		if (receivable)
 			appendHouseholds(actor, property, source, buildingId,
-			receivable ? roles.get(DefaultAccount.RECEIVABLE.getSystemKey()) : null, advance ? roles.get(DefaultAccount.ADVANCE_RECEIPT.getSystemKey()) : null, result);
+			    roles.get(DefaultAccount.RECEIVABLE.getSystemKey()), result);
 		if (receivable || (bank && buildingId != null)) {
 			BankingBalanceResponse.Workspace workspace = balances.workspace(actor, property,
 				source.range().startMonth(), source.range().endMonth(), null);
@@ -150,18 +149,14 @@ public class AccountLedgerAssetService {
 		}
 	}
 
-	/** 청구 당시 동·호수를 유지하고 수납·선납의 유효 충당만 미수 감소와 선수금 사용에 한 번 반영합니다. */
+	/** 청구는 증가, 실제 수납·인계 선납 전액은 감소로 연결해 과납을 102의 음수 잔액으로 관리합니다. */
 	private void appendHouseholds(UUID actor, UUID property, IncomeStatementResponse source, UUID buildingId,
-		Account receivable, Account advance, List<Entry> result) {
+		Account receivable, List<Entry> result) {
 		PaymentResponse.Ledger ledger = payments.workspace(actor, property);
 		Map<UUID, UUID> cashBuildings = payments.cashBuildings(actor, property);
-		Map<UUID, ReceivableSource> charges = new HashMap<>();
-		Map<UUID, UUID> chargeBuildings = new HashMap<>();
 		for (ReceivableSource charge : billing.receivables(property)) {
-			charges.put(charge.id(), charge);
 			UUID building = building(source, charge.buildingName());
-			chargeBuildings.put(charge.id(), building);
-			// 0원·음수 청구는 기존 손익의 정책 확인 목록에 남기고 미수 감소 정책을 임의로 정하지 않습니다.
+			// 음수 청구 자체의 환급 정책은 별도이며 이번 변경은 실제 과다 수납만 음수로 연결합니다.
 			if (charge.amount().signum() <= 0 || (buildingId != null && !buildingId.equals(building)))
 				continue;
 			add(result, receivable, "receivable:" + charge.id(), "RECEIVABLE", charge.id(), building,
@@ -171,61 +166,34 @@ public class AccountLedgerAssetService {
 		for (PaymentResponse.Payment payment : ledger.payments()) {
 			if (!"CONFIRMED".equals(payment.status()) || !"HOUSEHOLD".equals(payment.receiptType()))
 				continue;
+			UUID building = cashBuildings.get(payment.id());
+			if (buildingId != null && !buildingId.equals(building))
+				continue;
 			PaymentResponse.Unit unit = ledger.units().stream().filter(value -> value.id().toString().equals(payment.unitId()))
 				.findFirst().orElse(null);
-			UUID building = cashBuildings.get(payment.id());
-			String label = unit == null ? "세대" : unit.label();
-			String path = "/banking/receipts/" + payment.id();
-			if (buildingId == null || buildingId.equals(building))
-				add(result, advance, "advance:" + payment.id(), "RECEIPT", payment.id(), building,
-					payment.date(), null, label + " 초과 수납", remainingAtReceipt(payment.amount(), payment.date(), payment.allocations(), charges), path);
-			appendApplications(result, payment.allocations(), charges, chargeBuildings, buildingId, receivable, advance,
-				payment.date(), payment.id(), "payment", path);
+			// 입금일에 전액을 한 번 차감합니다. 다음 청구에 충당해도 같은 돈을 다시 차감하지 않습니다.
+			add(result, receivable, "receivable-payment:" + payment.id(), "RECEIPT", payment.id(), building,
+				payment.date(), null, (unit == null ? "세대" : unit.label()) + " 관리비 입금",
+				new BigDecimal(payment.amount()).negate(), "/banking/receipts/" + payment.id());
+		}
+		// 원입금 차감을 취소하지 않고 실제 반환일에 양수 미수금 반제 행을 추가합니다.
+		for (var refund : ledger.refunds()) {
+			if (buildingId != null && !buildingId.equals(refund.buildingId())) continue;
+			add(result, receivable, "receivable-refund:" + refund.id(), "BANK", refund.bankTransactionId(),
+				refund.buildingId(), refund.date(), null, "관리비 과납 환급", new BigDecimal(refund.amount()),
+				"/banking/transactions/" + refund.bankTransactionId());
 		}
 		for (PaymentResponse.OpeningCredit credit : ledger.openingCredits()) {
 			PaymentResponse.Unit unit = ledger.units().stream().filter(value -> value.id().equals(credit.unitId()))
 				.findFirst().orElse(null);
 			UUID building = unit == null ? null : building(source, unit.buildingName());
-			String path = "/billing/monthly/initial-correction";
-			if (buildingId == null || buildingId.equals(building))
-				add(result, advance, "opening-credit:" + credit.id(), "OPENING_CREDIT", credit.id(), building,
-					credit.date(), null, (unit == null ? "세대" : unit.label()) + " 초기 선수금",
-					remainingAtReceipt(credit.amount(), credit.date(), credit.allocations(), charges), path);
-			appendApplications(result, credit.allocations(), charges, chargeBuildings, buildingId, receivable, advance,
-				credit.date(), credit.id(), "credit", path);
-		}
-	}
-
-	/** 충당일은 입금·인계일과 부과일 중 늦은 날이며 미래 청구에 쓴 선수금을 과거 입금일에 소급 소진하지 않습니다. */
-	private void appendApplications(List<Entry> result, List<PaymentResponse.Allocation> allocations,
-		Map<UUID, ReceivableSource> charges, Map<UUID, UUID> buildings, UUID buildingId,
-		Account receivable, Account advance, LocalDate received, UUID sourceId, String prefix, String path) {
-		for (PaymentResponse.Allocation allocation : allocations) {
-			ReceivableSource charge = charges.get(allocation.chargeId());
-			if (charge == null)
-				continue;
-			UUID building = buildings.get(charge.id());
 			if (buildingId != null && !buildingId.equals(building))
 				continue;
-			LocalDate date = received.isAfter(charge.date()) ? received : charge.date();
-			BigDecimal amount = new BigDecimal(allocation.amount()).negate();
-			String id = prefix + ":" + sourceId + ":" + charge.id();
-			String kind = "credit".equals(prefix) ? "OPENING_CREDIT" : "RECEIPT";
-			add(result, receivable, "receivable-" + id, kind, sourceId, building, date, null,
-				unit(charge) + " 수납 충당", amount, path);
-			if (charge.date().isAfter(received))
-				add(result, advance, "advance-" + id, kind, sourceId, building, date, null,
-				unit(charge) + " 관리비 충당", amount, path);
+			// 인계 선납은 인계일의 음수 미수로 연결하고 가상의 실제 입금·201 선수금을 만들지 않습니다.
+			add(result, receivable, "receivable-opening-credit:" + credit.id(), "OPENING_CREDIT", credit.id(), building,
+				credit.date(), null, (unit == null ? "세대" : unit.label()) + " 초기 과납금",
+				new BigDecimal(credit.amount()).negate(), "/billing/monthly/initial-correction");
 		}
-	}
-
-	/** 같은 날까지의 청구에 즉시 충당한 돈은 선수금 거래로 부풀리지 않고 남은 초과액만 연결합니다. */
-	private BigDecimal remainingAtReceipt(String amount, LocalDate received, List<PaymentResponse.Allocation> allocations,
-		Map<UUID, ReceivableSource> charges) {
-		BigDecimal used = allocations.stream().filter(part -> charges.containsKey(part.chargeId())
-			&& !charges.get(part.chargeId()).date().isAfter(received))
-			.map(part -> new BigDecimal(part.amount())).reduce(BigDecimal.ZERO, BigDecimal::add);
-		return new BigDecimal(amount).subtract(used);
 	}
 
 	/** 정산 제외는 채권 소멸이 아니므로 외부 부담 원액과 실제 회수만 반영합니다. */

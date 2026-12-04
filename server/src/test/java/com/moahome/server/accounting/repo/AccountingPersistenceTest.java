@@ -73,6 +73,16 @@ class AccountingPersistenceTest {
 			int pending = selected.info().pending().length;
 			assertThat(selected.migrate().migrationsExecuted).isEqualTo(pending);
 			selected.validate();
+			// 기본 813은 이름만 바뀌고 과거 명칭·계정 식별자와 일반 편집 보호를 유지합니다.
+			assertThat(jdbc.queryForObject("select name from accounting_accounts where id=?", String.class,
+			    miscellaneous)).isEqualTo("기타비");
+			assertThat(jdbc.queryForList(
+			    "select name from accounting_account_changes where account_id=? order by revision", String.class,
+			    miscellaneous)).containsExactly("잡비", "기타비");
+			assertThatThrownBy(() -> jdbc.update(
+			    "update accounting_accounts set name='임의 변경',revision=revision+1,changed_at=now() where id=?",
+			    miscellaneous)).isInstanceOf(DataIntegrityViolationException.class);
+
 			assertThat(jdbc.queryForObject("select report_group from accounting_accounts where property_id=? and code='103'", String.class, property)).isEqualTo("ASSET");
 			assertThat(jdbc.queryForObject("select accounting_account_id from expenses where id=?", UUID.class, expense)).isNull();
 			UUID newExpense = UUID.randomUUID();

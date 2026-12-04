@@ -1,0 +1,31 @@
+.fields { display: grid; gap: 0; min-width: 0; }
+.account { margin: 0 0 2px; font-size: 14px; }
+.account > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.account dt { color: var(--sub-text); }
+.account dd { margin: 0; font-weight: 700; }
+.target, .amounts { min-width: 0; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.section-heading h3 { margin: 0; font-size: 18px; font-weight: 750; }
+.match-label { display: inline-flex; align-items: center; gap: 5px; color: var(--success); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.match-label svg { box-sizing: content-box; padding: 1px; border: 1px solid currentColor; border-radius: 50%; }
+.card { display: grid; gap: 14px; padding-top: 16px; }
+.matched-source { min-width: 0; }
+.target-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.target-row > svg { box-sizing: content-box; flex-shrink: 0; width: 20px; height: 20px; padding: 7px; border-radius: 9px; background: var(--button-primary-background); color: var(--primary); }
+.target-name { min-width: 0; }
+.target-name strong { display: block; font-size: 21px; font-weight: 750; overflow-wrap: anywhere; }
+.target-name p { margin: 4px 0 0; color: var(--sub-text); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.description { margin: 0; color: var(--sub-text); font-size: 14px; line-height: 1.6; }
+.target-row + .description { margin-top: 14px; }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.actions > button { min-width: 0; width: 100%; }
+.summary { display: grid; gap: 14px; margin: 16px 0 0; }
+.summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.summary dt { color: var(--sub-text); font-size: 14px; }
+.summary dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.summary > .total { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 10%, var(--card)); }
+.total dt { color: var(--primary-dark); font-size: 16px; font-weight: 750; }
+.total dd { color: var(--primary-dark); font-size: 26px; font-weight: 800; }
+.amount-note { margin: 12px 0 0; color: var(--sub-text); font-size: 14px; line-height: 1.6; }
+.error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--danger); font-size: 14px; line-height: 1.5; }
+.error svg { flex-shrink: 0; margin-top: 2px; }
