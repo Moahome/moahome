@@ -121,13 +121,20 @@ export function getPreviewBilledUnits(ledger: PreviewLedger, month: string): Pre
   return ledger.units.filter((unit) => billedIds.has(unit.id));
 }
 
-/** 조회월 부과 세대와 월말 선입금 보유 세대를 함께 표시하며 취소·미확정·미래 입금은 제외합니다. */
+/** 조회월까지의 유효 입금에 최신 환급을 반영해 기존 청구가 다시 미납이면 해당 월에도 표시합니다. */
 export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): MonthlyPreviewRow[] {
   getPreviewDueDate(month);
   const start = `${month}-01`;
   const end = getPreviewDueDate(month);
   const validCharges = ledger.charges.filter(canPreviewAllocate);
   const billedUnitIds = new Set(getPreviewBilledUnits(ledger, month).map((unit) => unit.id));
+  const refundedByPayment = new Map<string, bigint>();
+  // 환급 출금일보다 앞선 청구월도 반환된 돈을 납부액으로 표시하지 않도록 원입금별 차감액을 모읍니다.
+  for (const refund of ledger.refunds ?? []) {
+    if (refund.status !== 'ACTIVE' || refund.date > ledger.asOf)
+      continue;
+    refundedByPayment.set(refund.paymentId, (refundedByPayment.get(refund.paymentId) ?? BigInt(0)) + BigInt(refund.amount));
+  }
 
   return ledger.units.map((unit) => {
     const charges = validCharges.filter((charge) => charge.unitId === unit.id);
@@ -141,11 +148,14 @@ export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): Mon
     // 당월에 시작한 인계 선납을 전월 말 잔액에 섞지 않고 실제 기준 날짜로 월 경계를 나눕니다.
     const previousCredit = credits.filter((credit) => credit.date < start)
       .reduce((sum, credit) => sum + BigInt(credit.amount), BigInt(0));
-    const refunds = (ledger.refunds ?? []).filter((r) => r.unitId === unit.id && r.date <= end);
-    const refunded = refunds.reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
-    const previousRefunded = refunds.filter((r) => r.date < start).reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
-    const previousReceived = payments.filter((payment) => payment.date < start).reduce((sum, payment) => sum + BigInt(payment.amount), previousCredit) - previousRefunded;
-    const received = payments.reduce((sum, payment) => sum + BigInt(payment.amount), openingCredit) - refunded;
+    let previousReceived = previousCredit;
+    let received = openingCredit;
+    for (const payment of payments) {
+      const remaining = BigInt(payment.amount) - (refundedByPayment.get(payment.id) ?? BigInt(0));
+      received += remaining;
+      if (payment.date < start)
+        previousReceived += remaining;
+    }
     // 전월 말 선입금도 숨기지 않고 음수 이월로 표시합니다. 실제 청구 충당액은 양수 미수와 분리합니다.
     const carry = oldCharges - previousReceived;
     const receivableCarry = carry > BigInt(0) ? carry : BigInt(0);
@@ -230,7 +240,7 @@ export function getCumulativePreviewBalance(ledger: PreviewLedger, unitId: strin
     .reduce((sum, payment) => sum + BigInt(payment.amount), BigInt(0));
   const openingCredit = (ledger.openingCredits ?? []).filter((credit) => credit.unitId === unitId && credit.date <= ledger.asOf)
     .reduce((sum, credit) => sum + BigInt(credit.amount), BigInt(0));
-  const refunded = (ledger.refunds ?? []).filter((r) => r.unitId === unitId && r.date <= ledger.asOf)
+  const refunded = (ledger.refunds ?? []).filter((r) => r.status === 'ACTIVE' && r.unitId === unitId && r.date <= ledger.asOf)
     .reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
   const after = received + openingCredit - refunded + BigInt(extraAmount);
 
@@ -580,13 +590,12 @@ export function importPreviewPayments(ledger: PreviewLedger, payments: PreviewPa
   };
 }
 
-/** 원입금의 현재 충당·활성 환급을 함께 차감해 같은 돈을 두 번 반환 가능한 것으로 표시하지 않습니다. */
+/** 납부 완료 입금도 반환할 수 있으므로 활성 환급만 차감하며 취소된 환급은 잔액에서 제외합니다. */
 export function getReceiptRefundBalance(ledger: PreviewLedger, paymentId: string) {
   const payment = ledger.payments.find((p) => p.id === paymentId);
-  const refunds = (ledger.refunds ?? []).filter((r) => r.paymentId === paymentId);
+  const refunds = (ledger.refunds ?? []).filter((r) => r.status === 'ACTIVE' && r.paymentId === paymentId);
   const returned = refunds.reduce((sum, r) => sum + BigInt(r.amount), BigInt(0));
-  const used = payment?.allocations.reduce((sum, a) => sum + BigInt(a.amount), BigInt(0)) ?? BigInt(0);
-  const remaining = BigInt(payment?.amount ?? '0') - used - returned;
+  const remaining = BigInt(payment?.amount ?? '0') - returned;
 
   return {
     refunds,

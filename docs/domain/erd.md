@@ -1094,7 +1094,7 @@ DB 지연 제약은 실제 수납 배분과 기존 선납 충당의 합계가 �
 | allocated_by / allocated_at | uuid / timestamptz | N | 배분자·시각 |
 | canceled_by / canceled_at | uuid / timestamptz | Y | 취소자·시각 |
 
-`UNIQUE(payment_id,charge_id)`와 같은 관리대상의 복합 FK를 둡니다. 활성 배분 합계는 수납액·청구액을 초과하지 못하고 서로 다른 세대에 배분하지 못합니다. Server 관리대상 잠금과 DB 지연 제약을 함께 사용합니다. 현재 전체 취소의 사유는 payments/payment_events에 보존하며 부분 취소는 미구현입니다. 활성 배분이 있는 청구의 금액·제외 상태 변경은 막습니다.
+`V20261204154623__preserve_refunded_payment_allocation_history.sql`부터 ACTIVE 행의 `(payment_id,charge_id)`에 부분 UNIQUE를 적용하며 같은 관리대상의 복합 FK를 둡니다. 취소 충당 이력을 보존한 채 같은 입금·청구에 새 활성 충당을 추가할 수 있습니다. 활성 배분 합계는 수납액·청구액을 초과하지 못하고 서로 다른 세대에 배분하지 못합니다. Server 관리대상 잠금과 DB 지연 제약을 함께 사용합니다. 전체 취소의 사유는 payments/payment_events에 보존합니다. 2026-12-05 환급 후 잔여 입금의 재충당도 취소 충당과 감사 이력을 보존하며 일반 수납의 임의 부분 취소 기능은 제공하지 않습니다. 활성 배분이 있는 청구의 금액·제외 상태 변경은 막습니다.
 
 ## 8.3 payment_events
 
@@ -2073,6 +2073,8 @@ system_admin_events는 request_id UUID PK, actor_id / target_id → users FK, ac
 
 만료·예정·허용 상태와 endDate·expiresAt는 날짜에서 계산하며 중복 컬럼·만료 배치·자동 revision 변경은 추가하지 않습니다. 목록은 (property_id,created_at DESC,id DESC), 세대별 조회는 (property_id,unit_id,start_date) 인덱스를 사용합니다. 원문을 감사 이력에 저장하지 않습니다. 기존 주민·세대·주민 차량 원본과 제약은 변경하지 않습니다.
 
-### payment_refunds — 실제 입금의 미사용액 반환
+### payment_refunds — 실제 확정 입금의 반환
 
 `V20261130083813__create_payment_refunds.sql`로 추가합니다. `id`는 요청 UUID(PK), `property_id`, `payment_id`, `unit_id`, 원입금 보유금 귀속 동 `building_id`(nullable), 실제 출금 `bank_transaction_id`, 출금 계좌 `bank_account_id`, `refund_date`, `amount numeric(15,0)`, `status(ACTIVE/CANCELED)`, `created_by/created_at`, `canceled_by/canceled_at`를 보존합니다. 활성 출금 연결은 부분 UNIQUE로 한 번만 허용합니다. 원본 불변·동일 관리대상/세대/귀속 동 검증, 충당+환급 합계의 입금액 한도, 비용·이체와의 중복 분류 및 환급 원본 변경 보호를 트리거로 보장합니다. 삭제·취소 후 재활성은 금지합니다. 확정 정책은 [도메인 규칙](domainRules.md#관리비-과납-환급-2026-11-30-사용자-확정), 요청·응답은 [통장 API](../api/bankingManagement.md#관리비-과납-환급)를 따릅니다.
+
+2026-12-05 납부 완료 입금 환급: `V20261204154623__preserve_refunded_payment_allocation_history.sql`은 `payment_allocations(payment_id,charge_id)`의 전체 UNIQUE를 ACTIVE 행에만 적용하는 부분 UNIQUE 인덱스로 바꿉니다. 환급 시 취소한 충당 이력을 보존하면서 같은 입금·청구의 잔여 금액을 새 ACTIVE 행에 다시 충당할 수 있습니다. 활성 쌍 중복과 충당+환급 예산 검증은 유지합니다. 환급 대상 범위는 위 도메인 규칙과 API 계약을 따릅니다. 기적용 환급 Migration은 변경하지 않습니다.

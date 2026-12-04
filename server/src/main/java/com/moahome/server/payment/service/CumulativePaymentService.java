@@ -67,6 +67,27 @@ public class CumulativePaymentService {
 		this.creditApplications = creditApplications;
 	}
 
+	/** 환급으로 원입금 예산이 줄면 기존 충당 이력을 취소로 보존하고 잔액을 기존 청구 순서로 재충당합니다.
+	 * 호출자는 관리대상 잠금을 보유해야 하며 환급·충당·감사는 하나의 트랜잭션으로 함께 롤백됩니다. */
+	@Transactional
+	public void reallocateAfterRefund(UUID property, UUID paymentId, UUID actor) {
+		OffsetDateTime at = OffsetDateTime.now(clock);
+		Payment payment = payments.findById(paymentId)
+			.filter(p -> property.equals(p.getPropertyId())).orElseThrow();
+		for (PaymentAllocation allocation : allocations.findByPropertyId(property)) {
+			if (!paymentId.equals(allocation.getPaymentId()) || !"ACTIVE".equals(allocation.getStatus()))
+				continue;
+			String detail = "charge=" + allocation.getChargeId() + ",before="
+				+ allocation.getAllocatedAmount().toPlainString();
+			allocation.cancel(actor, at);
+			events.save(PaymentEvent.record(payment, "REFUND_ALLOCATIONS_RESET", security.protect(detail).encrypted(), actor, at));
+		}
+		// 취소 행을 먼저 반영해야 같은 원입금·청구의 새 ACTIVE 충당과 충돌하지 않습니다.
+		allocations.flush();
+		events.flush();
+		settle(property, actor);
+	}
+
 	/** 호출자가 관리대상 잠금을 보유한 같은 트랜잭션에서 누적 입금을 미납 청구에 충당하고 남은 금액은 선입금으로 유지합니다. */
 	@Transactional
 	public void settle(UUID property, UUID actor) {

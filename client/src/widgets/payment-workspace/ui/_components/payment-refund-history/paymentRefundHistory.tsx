@@ -59,7 +59,7 @@ export function PaymentRefundHistory({
     </ul>}
     {balance.available > BigInt(0) && <>
       <p>
-        과다입금을 돌려보냈다면 은행 출금을 업로드하고 ‘관리비 환급’으로 이 입금에 연결하세요.
+        입금액을 돌려보냈다면 은행 출금을 업로드하고 ‘관리비 환급’으로 이 입금에 연결하세요.
       </p>
       <Link
         href={`/manage/${propertyId}/banking/upload`}

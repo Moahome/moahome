@@ -25,14 +25,14 @@ export function PaymentRefundFields({
   }, value, onChange, disabled);
   const options = (candidates.data ?? []).filter((r) => BigInt(r.available) >= BigInt(amount));
   const descriptions = {
-    MATCHED: '같은 이름·금액의 미사용 선입금을 찾았습니다.',
-    NO_MATCH: '같은 이름의 미사용 선입금이 없습니다.',
-    AMOUNT_MISMATCH: '선입금 잔액과 출금액이 달라 자동 매칭하지 않았습니다.',
+    MATCHED: '같은 이름·금액의 반환 가능한 입금을 찾았습니다.',
+    NO_MATCH: '같은 이름의 반환 가능한 입금이 없습니다.',
+    AMOUNT_MISMATCH: '반환 가능액과 출금액이 달라 자동 매칭하지 않았습니다.',
     AMBIGUOUS: '동명이인 또는 여러 입금이 있어 원입금을 특정할 수 없습니다.'
   };
   let description = descriptions[match.data?.status ?? 'NO_MATCH'];
   if (match.isPending)
-    description = '같은 이름·금액의 선입금을 찾고 있어요.';
+    description = '같은 이름·금액의 입금을 찾고 있어요.';
   const query = manual ? candidates : match;
 
   return <section
@@ -117,11 +117,11 @@ export function PaymentRefundFields({
           placeholder={'세대·입금자·입금일 검색'}
           options={options.map((r) => ({
             value: r.paymentId,
-            label: `${r.label} · ${r.date} · ${r.payer} · 잔액 ${formatWon(r.available)}`
+            label: `${r.label} · ${r.date} · ${r.payer} · 반환 가능 ${formatWon(r.available)}`
           }))}
           value={value?.paymentId ?? ''}
           disabled={disabled || candidates.isPending || candidates.isError}
-          emptyMessage={'이 출금액을 반환할 수 있는 미사용 입금이 없습니다.'}
+          emptyMessage={'이 출금액을 반환할 수 있는 입금이 없습니다.'}
           onChange={(paymentId) => onChange(paymentId ? {
             paymentId,
             requestId: crypto.randomUUID()
@@ -215,7 +215,7 @@ export function PaymentRefundFields({
       <p
         className={styles['amount-note']}
       >
-        연결된 선입금을 반제하며, 출금액은 비용에 포함하지 않습니다.
+        세대의 납부 상태와 관계없이 실제 입금액에서 이미 환급한 금액을 뺀 만큼 돌려줄 수 있습니다. 환급 후 납부 반영액과 미수금을 다시 계산합니다.
       </p>
     </section>
   </section>;
