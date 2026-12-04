@@ -11,7 +11,7 @@
 | 단계 | 진행 조건 | 다음 단계로 넘어가지 않는 경우 |
 | --- | --- | --- |
 | 배포 준비 | 대상 커밋·이미지·이전 정상 버전, 관련 CI 결과, DB 적용 계획과 복구 방법 확인 | 실패·미실행 검사, 불명확한 산출물, 누락된 선행 변경 |
-| DB 변경 준비 | 전체 적용 이력과 대상 Migration 비교, 호환성·잠금·데이터 보정 검토, DB 변경 전 백업 완료 | 과거 버전 누락, 체크섬 불일치, 중복 버전, 검증하지 않은 변경 |
+| DB 변경 준비 | 전체 적용 이력과 대상 Migration 비교, 호환성·잠금·데이터 보정 검토, 자동 백업·PITR 복원 가능 범위 확인 | 과거 버전 누락, 체크섬 불일치, 중복 버전, 검증하지 않은 변경 |
 | 백엔드 배포 | 검증한 이미지로 배포하고 Flyway·JPA·readiness·기존 프론트 동작 확인 | 배포 실패, 재시작 반복, 인증·조회 오류 |
 | 프론트엔드 배포 | 필요한 백엔드 API가 운영에서 정상이며 해당 Client CI가 통과 | API가 아직 없거나 계약 불일치, 배포 대기 조건 미충족 |
 | 운영 동작 검증 | 실제 배포 버전과 DB 결과, 외부 HTTPS·로그인·변경 업무 확인 및 기록 | 임시 복구 설정 잔존, 미확인 업무·오류 |
@@ -28,10 +28,10 @@
 
 | 구성 | 구현된 동작 | 자동으로 보장하지 않는 것 |
 | --- | --- | --- |
-| [Server CI](../../.github/workflows/serverCi.yml) | PR·main 검증, main push 성공 시 GHCR 게시 후 운영 Runner에서 digest 기준 API 자동 배포·내부/외부 준비 상태·인증 보호 확인 | 운영 DB 이력 사전 대조·RDS 스냅샷 생성·실제 로그인과 업무 검증 |
+| [Server CI](../../.github/workflows/serverCi.yml) | PR·main 검증, main push 성공 시 GHCR 게시 후 운영 Runner에서 digest 기준 API 자동 배포·내부/외부 준비 상태·인증 보호 확인 | 운영 DB 이력 사전 대조·자동 백업/PITR 확인·실제 로그인과 업무 검증 |
 | [이미지 자동 보관](../../server/docs/deploymentGuide.md#성공-이미지-3개-자동-보관) | Server CI 배포·외부 검증 성공 후 현재·이전 정상 API 이미지 총 3개를 운영 호스트·GHCR에 보관하고 오래된 버전 정리 | 도입 이전 성공 이력 추정, 수동 배포 후 자동 정리, DB 롤백. 운영 패키지 권한·실행 결과는 별도 확인 |
 | [Client CI](../../.github/workflows/clientCi.yml) | [변경 유형별 Client 검증](../../client/AGENTS.md#9-test--build), 문서 전용을 제외한 main push와 `VERCEL_DEPLOY_ENABLED=true` 등 조건 충족 시 Vercel 운영 배포 | 운영 백엔드 배포 완료 대기. 수동 워크플로 실행의 운영 배포도 현재 조건에 포함되지 않음 |
-| [deploy.sh·deployApi.py](../../server/deploy/deployApi.py) | 동일 호스트 잠금, 이미지 pull, API·Nginx·내부/외부 검증, 정상 설정 기록, 동일 Migration·환경의 직전 정상 이미지로 조건부 자동 복귀 | 배포 전 RDS 스냅샷 생성, 운영 DB 이력 자동 대조, Migration 변경 시 자동 복귀, DB 데이터 롤백 |
+| [deploy.sh·deployApi.py](../../server/deploy/deployApi.py) | 동일 호스트 잠금, 이미지 pull, API·Nginx·내부/외부 검증, 정상 설정 기록, 동일 Migration·환경의 직전 정상 이미지로 조건부 자동 복귀 | 자동 백업/PITR 확인, 운영 DB 이력 자동 대조, Migration 변경 시 자동 복귀, DB 데이터 롤백 |
 
 **기본 절차는 `dev → main` 경로를 유지하면서 백엔드와 프론트 변경을 나눠 병합·배포하는 것입니다.**
 
@@ -100,7 +100,7 @@ rg --files server/src/main/resources/db/migration -g 'V*.sql' | sort
 - 변경 영역의 필수 검사·빌드가 해당 후보 커밋에서 통과해야 합니다. Server·Client 명령은 각 영역의 [Server 검증 규칙](../../server/AGENTS.md#16-test--build)·[Client 검증 규칙](../../client/AGENTS.md#9-test--build)을 따릅니다. 후보를 바꾸면 영향받는 검증과 DB 대조를 다시 수행합니다.
 - DB 변경은 빈 PostgreSQL DB의 전체 적용과 **현재 운영의 스키마·이력에서 후보 버전으로 올리는 경우**를 모두 격리 환경에서 검증합니다. 빈 DB 테스트 통과만으로 이번과 같은 중간 누락을 발견했다고 보지 않습니다. 필요한 경우 보호된 복원 DB를 사용하고 개인정보·복호화 키를 일반 CI나 로그에 노출하지 않습니다.
 - 기존 데이터에 대한 NOT NULL·CHECK·UNIQUE·FK 충돌, 데이터 보정 결과, 트리거·함수 덮어쓰기, 잠금·예상 소요 시간과 실패 후 재실행 조건을 확인합니다. 이전 앱과 새 스키마의 호환성도 검증합니다.
-- DB 변경 배포 전에 RDS 수동 스냅샷의 생성 완료를 확인하고 식별자·시각·복원 방법을 기록합니다. 자동 백업·PITR의 실제 복원 가능 범위도 확인합니다. 백업 생성과 복원 시험 완료를 구분합니다. 상세 기준은 [백업·복구 기준](deploymentPlan.md#7-백업복구와-관측)을 따릅니다.
+- 2026-12-04 사용자 지정: 배포 전 RDS 수동 스냅샷을 생성하거나 필수 조건으로 요구하지 않습니다. DB 변경 전에는 자동 백업·PITR의 실제 복원 가능 범위와 복원 방법을 확인합니다. 자동 백업 확인과 복원 시험 완료를 구분합니다. 상세 기준은 [백업·복구 기준](deploymentPlan.md#7-백업복구와-관측)을 따릅니다.
 - 운영 DB에 새 앱을 하나 더 실행해서 "사전 검증만" 하지 않습니다. 앱 시작은 Flyway뿐 아니라 자동 부과 등 쓰기를 실행할 수 있습니다. 운영 연결 전 시험은 격리하고, 별도 Migration 전용 실행이 필요하면 검증된 도구·절차를 먼저 마련합니다. 현재 `./gradlew flywayMigrate` 태스크는 없습니다.
 - 운영 기본값은 `outOfOrder=false`입니다. 복구 때 사용한 `SPRING_FLYWAY_OUTOFORDER=true`나 같은 효과의 명령 인자·설정이 남아 있으면 일반 배포 전에 확인·정리합니다. 정상 배포에서 검증 비활성화·누락 무시로 문제를 숨기지 않습니다.
 

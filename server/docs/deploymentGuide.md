@@ -79,7 +79,7 @@ ghcr.io/<소문자 GitHub 소유자>/moahome-api:<전체 커밋 SHA>
 
 배포 작업은 해당 저장소의 일회성 `GITHUB_TOKEN`에 `packages: read`만 부여하고 임시 Docker 인증 설정으로 이미지를 내려받습니다. 기존 운영자 로그인과 `.env.prod`는 변경하지 않으며 종료 시 임시 인증 파일을 제거합니다. 체크아웃한 검증 대상 커밋의 `deploy.sh`·`deployApi.py`를 `--deploy-dir /opt/moahome`으로 실행합니다. 실제 이미지 ID, healthy 상태·재시작 0회, 내부 readiness, 외부 HTTPS readiness의 UP, 미인증 사용자 API의 401을 하나의 배포 잠금 안에서 확인하고, 실패 시 [조건부 자동 롤백](#조건부-자동-롤백)을 수행합니다. 복귀에 성공해도 새 배포를 성공으로 기록하지 않습니다.
 
-DB 변경의 전체 이력 대조·격리 업그레이드 시험·백업은 [운영 배포 규칙](../../docs/operations/deploymentRules.md)에 따라 main 반영 전에 완료합니다. 이 작업은 RDS 스냅샷 생성과 기존 프론트의 실제 로그인·업무 검증까지 자동화한 것으로 보지 않습니다. 서버의 배포 파일 동기화와 프론트 배포 대기 연결도 이번 작업에는 포함하지 않습니다. 이 문서의 구현 설명은 운영 Runner에서 실행 성공을 확인한 기록과 구분합니다.
+DB 변경의 전체 이력 대조·격리 업그레이드 시험·백업은 [운영 배포 규칙](../../docs/operations/deploymentRules.md)에 따라 main 반영 전에 완료합니다. 이 작업은 자동 백업·PITR 확인과 기존 프론트의 실제 로그인·업무 검증까지 자동화한 것으로 보지 않습니다. 서버의 배포 파일 동기화와 프론트 배포 대기 연결도 이번 작업에는 포함하지 않습니다. 이 문서의 구현 설명은 운영 Runner에서 실행 성공을 확인한 기록과 구분합니다.
 
 ### 성공 이미지 3개 자동 보관
 
@@ -173,7 +173,7 @@ sudo journalctl -u moahomeCertbot.service --no-pager -n 30
 
 ## 6. API 배포와 복구
 
-[운영 배포 규칙](../../docs/operations/deploymentRules.md)의 전체 DB 이력·선행 Migration·후보 이미지 대조와 백업·호환성 검증을 먼저 수행합니다. 이 스크립트는 배포 전에 해당 점검이나 RDS 스냅샷을 자동 실행하지 않습니다. 양쪽 변경은 백엔드 배포·검증 후 프론트엔드를 공개하며, 과거 버전 누락은 [순서 오류 복구 절차](../../docs/operations/deploymentRules.md#6-과거-migration-누락과-배포-실패-대응)를 따릅니다.
+[운영 배포 규칙](../../docs/operations/deploymentRules.md)의 전체 DB 이력·선행 Migration·후보 이미지 대조와 백업·호환성 검증을 먼저 수행합니다. 이 스크립트는 배포 전에 해당 점검을 자동 실행하지 않습니다. 수동 스냅샷은 공통 규칙의 사용자 지정에 따라 생성하지 않습니다. 양쪽 변경은 백엔드 배포·검증 후 프론트엔드를 공개하며, 과거 버전 누락은 [순서 오류 복구 절차](../../docs/operations/deploymentRules.md#6-과거-migration-누락과-배포-실패-대응)를 따릅니다.
 
 HTTPS 준비와 DB 설정, 위 사전 점검을 마친 뒤 전체 이미지 참조를 지정합니다.
 
