@@ -79,8 +79,7 @@ jobs:
 
   deploy:
     needs: verify
-    # 백엔드 운영 검증 후 이 임시 보류를 제거하고 프론트를 공개합니다.
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_DEPLOY_ENABLED == 'true' && needs.verify.outputs.mode != 'docs'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_DEPLOY_ENABLED == 'true' && needs.verify.outputs.mode != 'docs'
     runs-on: ubuntu-24.04
     environment: production
     env:
