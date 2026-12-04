@@ -210,9 +210,9 @@ Next.js와 도구가 사용하는 `page.tsx`, `layout.tsx`, `not-found.tsx`,
 - 통장 표시명은 모든 화면·테이블·선택 목록·상세 제목·다운로드에서 등록한 통장 이름(별칭)이 있으면 그 이름만 표시합니다. 이름이 없으면 `하나은행 5107`처럼 은행명과 계좌번호 끝 네 자리만 표시하며 번호 앞 마스킹 점이나 은행·번호·별칭을 합친 긴 문자열을 붙이지 않습니다. `entities/banking`의 공개 함수 `getBankAccountLabel`을 공유합니다. 은행명·예금주·계좌번호를 각각 확인하거나 입력하는 상세 필드는 해당 정보를 유지하며, 계좌번호 원문의 공개·숨김 보안 규칙도 유지합니다.
 - Dropdown의 placeholder는 미선택 표시이며 실제 옵션에 추가하지 않습니다. 옵션은 고유한 값으로 관리합니다.
 - 모든 동 조회·선택 목록은 숫자를 인식하는 이름 오름차순(`2동 → 10동 → 102동 → 103동`)으로 표시합니다. 등록 순서나 API 반환 순서를 사용하지 않습니다. `name` 자료는 `entities/property`의 `getSortedBuildings`, `label` 자료는 `entities/banking`의 `sortExpenseLabels`를 재사용합니다. `전체 동`은 맨 앞에 두며 원본 배열·동 ID·거래 귀속은 변경하지 않습니다.
-- 계정과목 선택 목록은 계정 코드 오름차순으로 표시합니다. 비용은 `801 → 802 → … → 810 → 812 보험료 → 813 잡비` 순서이며 추가 비용 과목도 해당 코드 위치에 표시합니다. 등록 시각·랜덤 ID·과목명 순서로 정렬하지 않습니다.
+- 계정과목 선택 목록은 계정 코드 오름차순으로 표시합니다. 비용은 `801 → 802 → … → 810 → 812 보험료 → 813 기타비` 순서이며 추가 비용 과목도 해당 코드 위치에 표시합니다. 등록 시각·랜덤 ID·과목명 순서로 정렬하지 않습니다.
 - Dropdown / SelectDropdown에 선택 해제용 X 버튼을 표시하지 않습니다. 공통 컴포넌트의 `clearable` 기본값은 `false`로 유지하고 화면에서 `true`로 켜지 않습니다. 필터 해제는 `전체` 옵션 또는 사용자가 요청한 별도 초기화 버튼으로 처리합니다.
-- 날짜·월 선택은 `shared/ui/calendar-picker`의 CalendarPicker로 통일합니다. 단일 월은 MonthPicker, 단일 날짜는 CalendarPicker의 date 모드를 사용합니다. 조회 기간은 CalendarRangePicker를 공유하는 MonthRangePicker(시작 월·종료 월)와 DateRangePicker(시작일·종료일)를 화면 목적에 맞게 사용합니다. 월별 수납 현황은 월 기간, 통장 거래·지출·입금 확인은 날짜 기간을 사용합니다. 브라우저 기본 `input type="month"` / `input type="date"`로 대체하지 않습니다.
+- 날짜·월 선택은 `shared/ui/calendar-picker`의 CalendarPicker로 통일합니다. 월별 수납과 잔고·정산은 공통 MonthPicker의 좌우 화살표로 한 달씩 즉시 조회합니다. 여러 달 조회가 필요한 손익계산서와 계정별 원장은 같은 MonthPicker에서 월 범위를 선택합니다. 통장 거래·지출·입금 확인에는 DateRangePicker를 사용하고 개별 날짜 입력에는 CalendarPicker의 date 모드를 사용합니다. 브라우저 기본 `input type="month"` / `input type="date"`로 대체하지 않습니다.
 - 엑셀 파일 업로드는 기존 주민 업로드에서 공유한 `shared/ui/file-dropzone`의 드래그 앤 드롭·파일 선택 UI를 사용합니다. 파일 형식·업무 검증은 각 화면에서 처리합니다.
 - 엑셀 관련 행동(다운로드·업로드·파일 선택·양식 다운로드)은 흰 배경·초록색 글자·테두리와 Excel 아이콘으로 고정합니다. 버튼은 공통 `Button`의 `variant="outline"`, `tone="excel"`과 `ServiceIcon(name="excel")`을 사용하며 녹색 배경을 채우거나 기본 파란색 버튼을 사용하지 않습니다. 다운로드 링크도 같은 표현을 따릅니다. 배경은 `--card`, 글자·테두리·아이콘은 기존 `--excel-background` 토큰을 사용하고 호버는 공통 outline 표현을 따릅니다.
 - 공통 달력은 입력 버튼을 기준으로 열고 본문·모달 경계를 침범하지 않게 위치를 제한합니다. 열린 상태의 반응형 표시도 확인합니다.

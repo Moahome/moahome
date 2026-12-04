@@ -1031,6 +1031,8 @@ DB 지연 제약은 실제 수납 배분과 기존 선납 충당의 합계가 �
 
 # 8. 수납 / 입금
 
+2026-11-30 사용자 확정: 세대 과납의 회계 조회는 기존 수납·청구·선납 인계 자료를 읽어 102 미수금의 음수 잔액으로 계산합니다. 201에 같은 잔액을 중복 투영하지 않으며 회계 조회는 DB 원본·배분·과목 ID를 수정하지 않습니다. 실제 반환은 아래 별도 환급 기록으로 연결합니다. 기준은 [도메인 규칙](domainRules.md#세대-미수과납의-단일-계정-관리-2026-11-30-사용자-확정)과 [원장 계약](../api/accountLedgerApi.md)을 따릅니다.
+
 ## 8.1 payments
 
 2026-10-16 구현. 실제 Migration은 `V20261015231910__create_payment_workspace.sql`이며 동작·상태·오류 계약은 [입금 API](../api/paymentApi.md)를 따릅니다. 확인 필요 초안과 확정 수납을 구분하며 확정·취소는 원본을 삭제하지 않습니다.
@@ -1524,6 +1526,10 @@ Soft Delete 없음.
 기존 Migration은 표준 일반관리비의 `fee_template_items/charge_items.revenue_account_id`를 관리비수입 ID로 연결합니다. 2026-11-07 후속 조회 구현은 이 컬럼이나 표준 코드가 없는 사용자 지정 항목·차감도 확정 관리비의 구성으로 401에 자동 합산하며 별도 DB 보정이나 지출을 만들지 않습니다. 저장된 명시적 수익 제외 이력은 우선합니다. 금액·청구 ID·수납 배분은 변경하지 않습니다. 외부 미수금 조회는 기존 부담 배분·실제 회수 연결을 읽으며 별도 미수금 복제 테이블·가상 입금을 만들지 않습니다. 명칭 이력·사용 중지·미사용 삭제는 아래 후속 저장을 사용하며 정식 전표·마감은 남은 범위입니다.
 
 ---
+
+### 기본 813 계정 명칭 변경 (2026-11-30)
+
+`V20261130075654__rename_miscellaneous_account_to_other_expense.sql`은 기본 `813 잡비`를 `813 기타비`로 변경합니다. 계정 ID·코드·분류·업무 참조는 유지하고 revision·변경 시각과 명칭 이력을 추가합니다. 기존 명칭 이력을 덮어쓰지 않으며 사용자 추가 과목과 이름이 충돌하면 전체 이관을 중단합니다. 별도 환급 계정 신설·환급 처리는 이 변경에 포함하지 않습니다.
 
 ### 202 미지급 발생·지급 연결의 실제 저장 (2026-11-07)
 
@@ -2066,3 +2072,7 @@ system_admin_events는 request_id UUID PK, actor_id / target_id → users FK, ac
 | 기간 변경 이력 | previous_start_date DATE·previous_allowed_days INTEGER nullable 쌍, applied_start_date DATE·applied_allowed_days INTEGER NOT NULL. REGISTER만 이전 기간 NULL·버전 1이며 나머지는 이전 기간 필수. 일수는 1~365 |
 
 만료·예정·허용 상태와 endDate·expiresAt는 날짜에서 계산하며 중복 컬럼·만료 배치·자동 revision 변경은 추가하지 않습니다. 목록은 (property_id,created_at DESC,id DESC), 세대별 조회는 (property_id,unit_id,start_date) 인덱스를 사용합니다. 원문을 감사 이력에 저장하지 않습니다. 기존 주민·세대·주민 차량 원본과 제약은 변경하지 않습니다.
+
+### payment_refunds — 실제 입금의 미사용액 반환
+
+`V20261130083813__create_payment_refunds.sql`로 추가합니다. `id`는 요청 UUID(PK), `property_id`, `payment_id`, `unit_id`, 원입금 보유금 귀속 동 `building_id`(nullable), 실제 출금 `bank_transaction_id`, 출금 계좌 `bank_account_id`, `refund_date`, `amount numeric(15,0)`, `status(ACTIVE/CANCELED)`, `created_by/created_at`, `canceled_by/canceled_at`를 보존합니다. 활성 출금 연결은 부분 UNIQUE로 한 번만 허용합니다. 원본 불변·동일 관리대상/세대/귀속 동 검증, 충당+환급 합계의 입금액 한도, 비용·이체와의 중복 분류 및 환급 원본 변경 보호를 트리거로 보장합니다. 삭제·취소 후 재활성은 금지합니다. 확정 정책은 [도메인 규칙](domainRules.md#관리비-과납-환급-2026-11-30-사용자-확정), 요청·응답은 [통장 API](../api/bankingManagement.md#관리비-과납-환급)를 따릅니다.
