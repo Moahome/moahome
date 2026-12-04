@@ -16,6 +16,20 @@ export function getConfirmedUnitReceipts(ledger: PreviewLedger, unitId: string, 
     .sort((left, right) => right.date.localeCompare(left.date));
 }
 
+/** 전체 입금 화면·다운로드에서 같은 연도와 입금자·날짜·금액 검색을 적용합니다. */
+export function filterUnitReceipts(receipts: readonly PreviewPayment[], year: string, query = ''): PreviewPayment[] {
+  // 금액의 쉼표와 대소문자를 구분하지 않고 여러 검색어는 모두 포함한 내역만 찾습니다.
+  const terms = query.replaceAll(',', '').trim().toLocaleLowerCase('ko-KR').split(/\s+/).filter(Boolean);
+
+  return receipts.filter((payment) => {
+    if (year !== 'ALL' && !payment.date.startsWith(`${year}-`))
+      return false;
+    const text = `${payment.payer} ${payment.date} ${payment.amount}`.replaceAll(',', '').toLocaleLowerCase('ko-KR');
+
+    return terms.every((term) => text.includes(term));
+  });
+}
+
 /** 월별 표와 엑셀에서 같은 검색·동·납부 상태를 적용하고 페이지 구분은 호출 화면에 맡깁니다. */
 export function filterMonthlyPreviewRows<Row extends MonthlyPreviewRow>(rows: Row[], filters: MonthlyCollectionFilters): Row[] {
   const query = filters.query.trim();

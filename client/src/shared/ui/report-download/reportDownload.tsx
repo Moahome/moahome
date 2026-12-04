@@ -220,6 +220,7 @@ value: string } | null>(null);
         {formats.length > 1 && (
           <fieldset
             className={styles.formats}
+            data-format-count={formats.length}
             disabled={busy}
           >
             <legend>

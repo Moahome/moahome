@@ -2004,7 +2004,8 @@ for (const width of [1440, 390]) {
     await expect(table.getByRole('rowheader')).toHaveCount(4);
   });
 
-  test(`${width}px 월별 수납 상세는 대표 정보의 최근 입금자를 제거하고 원본 입금 3건을 표시`, async ({ page }) => {
+  test(`${width}px 월별 수납 상세는 대표 정보의 최근 입금자를 제거하고 원본 입금 3건을 표시`, async ({ page }, testInfo) => {
+    test.setTimeout(120000);
     await page.setViewportSize({
       width,
       height: 1000
@@ -2038,6 +2039,8 @@ for (const width of [1440, 390]) {
       ...receipt,
       id: id(`older-receipt-${index}`),
       date: `2025-12-${String(index + 1).padStart(2, '0')}`,
+      // PC에서는 긴 입금자명을 줄바꿈한 여러 장 PDF·PNG ZIP까지 확인합니다.
+      payer: width > 767 ? '긴입금자'.repeat(20) : receipt.payer,
       allocations: []
     })));
     await page.route(`**/api/properties/${PROPERTY_ID}/payments/workspace`, (route) => route.fulfill({
@@ -2099,12 +2102,183 @@ for (const width of [1440, 390]) {
     await expect(history.getByRole('row')).toHaveCount(11);
     await expect(history).not.toContainText('2026-09-21');
     await expect(history).not.toContainText('2026-10-01');
+    if (width > 767) {
+      // 자료는 한 번 준비하고 좁은 화면·경계 폭·PC의 버튼과 가로 넘침만 비교합니다.
+      for (const viewportWidth of [320, 768, 1440]) {
+        await page.setViewportSize({
+          width: viewportWidth,
+          height: 1000
+        });
+        const downloadButton = page.getByRole('button', {
+          name: '다운로드',
+          exact: true
+        });
+        await expect(downloadButton).toBeVisible();
+        if (viewportWidth < 768) {
+          const button = await downloadButton.boundingBox();
+          const section = await page.getByRole('region', {
+            name: '전체 입금 내역',
+            exact: true
+          }).boundingBox();
+          expect(button!.width).toBeCloseTo(section!.width, 0);
+        }
+        const searchBox = await page.getByRole('textbox', {
+          name: '입금 내역 검색',
+          exact: true
+        }).boundingBox();
+        const yearBox = await page.getByRole('combobox', {
+          name: '입금 연도',
+          exact: true
+        }).boundingBox();
+        if (viewportWidth > 900) {
+          expect(searchBox!.width).toBeGreaterThan(yearBox!.width);
+          expect(yearBox!.width).toBeLessThan(searchBox!.width / 2);
+          expect(yearBox!.x).toBeGreaterThan(searchBox!.x + searchBox!.width);
+          expect(yearBox!.y).toBe(searchBox!.y);
+        } else {
+          expect(yearBox!.y).toBeGreaterThan(searchBox!.y);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.screenshot({
+          path: testInfo.outputPath(`receipts-${viewportWidth}.png`)
+        });
+      }
+    }
     await page.getByRole('navigation', {
       name: '전체 입금 내역 페이지'
     }).getByRole('button', {
       name: '2페이지'
     }).click();
     await expect(history.getByRole('row')).toHaveCount(7);
+    const receiptSearch = page.getByRole('textbox', {
+      name: '입금 내역 검색',
+      exact: true
+    });
+    await receiptSearch.fill('없는입금자');
+    await expect(page.getByText('검색 결과가 없습니다.', {
+      exact: true
+    })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    })).toBeDisabled();
+    await receiptSearch.fill('2025-12-01');
+    await expect(history.getByRole('row')).toHaveCount(2);
+    await expect(history).toContainText('2025-12-01');
+    await receiptSearch.fill('20,000');
+    await expect(history.getByRole('row')).toHaveCount(11);
+    await receiptSearch.clear();
+    await page.getByRole('navigation', {
+      name: '전체 입금 내역 페이지'
+    }).getByRole('button', {
+      name: '2페이지'
+    }).click();
+    await expect(history.getByRole('row')).toHaveCount(7);
+    // 현재는 2페이지여도 다운로드에는 전체 16건이 포함되어야 합니다.
+    await page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    }).click();
+    const report = width > 767 ? page.getByRole('dialog', {
+      name: '전체 입금 내역 다운로드'
+    }) : page.getByRole('region', {
+      name: '전체 입금 내역 다운로드'
+    });
+    if (width <= 767)
+      await expect(page).toHaveURL(`${monthlyPath}/2026-09/${id('101')}/receipts/download?month=2026-09&year=ALL`);
+    await expect(report.getByRole('radio')).toHaveCount(3);
+    await expect(report.getByRole('radio', {
+      name: 'Excel',
+      exact: true
+    })).toBeChecked();
+    const excelReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'Excel 다운로드',
+      exact: true
+    }).click();
+    const excel = await excelReady;
+    expect(excel.suggestedFilename()).toBe('모아빌라_101호_입금내역_2026-09_전체연도.xlsx');
+    const excelFiles = unzipSync(new Uint8Array(await readFile((await excel.path())!)));
+    const excelText = Object.values(excelFiles).map((bytes) => strFromU8(bytes)).join(' ');
+    expect(excelText).toContain('2025-12-01');
+    expect(excelText).not.toContain('2026-10-01');
+    await report.getByRole('radio', {
+      name: 'PDF',
+      exact: true
+    }).check();
+    await expect(report.getByRole('img', {
+      name: 'PDF 1페이지 미리보기',
+      exact: true
+    })).toBeVisible({
+      timeout: 30000
+    });
+    const pdfReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'PDF 다운로드',
+      exact: true
+    }).click();
+    const downloaded = await pdfReady;
+    expect(downloaded.suggestedFilename()).toBe('모아빌라_101호_입금내역_2026-09_전체연도.pdf');
+    await downloaded.saveAs(testInfo.outputPath('receipt-report.pdf'));
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const task = getDocument({
+      data: new Uint8Array(await readFile((await downloaded.path())!))
+    });
+    const pdf = await task.promise;
+    const pages = pdf.numPages;
+    if (width > 767) expect(pages).toBeGreaterThan(1);
+    const text: string[] = [];
+    for (let index = 1; index <= pages; index++) {
+      const pdfPage = await pdf.getPage(index);
+      expect(pdfPage.view[2]).toBeLessThan(pdfPage.view[3]);
+      text.push((await pdfPage.getTextContent()).items.map((item) => 'str' in item ? item.str : '').join(' '));
+    }
+    const content = text.join(' ');
+    expect(content).toContain('모아빌라 전체 입금 내역');
+    expect(content).toContain('16건');
+    expect(content).toContain('2025-12-01');
+    expect(content).not.toContain('2026-09-21');
+    expect(content).not.toContain('2026-10-01');
+    await task.destroy();
+    if (width > 767) {
+      await report.getByRole('radio', {
+        name: '이미지 (PNG)',
+        exact: true
+      }).check();
+      await expect(report.getByRole('img', {
+        name: '이미지 1페이지 미리보기',
+        exact: true
+      })).toBeVisible({
+        timeout: 30000
+      });
+      const imageReady = page.waitForEvent('download');
+      await report.getByRole('button', {
+        name: '이미지 다운로드',
+        exact: true
+      }).click();
+      const images = await imageReady;
+      expect(images.suggestedFilename()).toMatch(pages > 1 ? /\.zip$/ : /\.png$/);
+      const bytes = new Uint8Array(await readFile((await images.path())!));
+      if (pages > 1) {
+        const files = Object.values(unzipSync(bytes));
+        expect(files).toHaveLength(pages);
+        for (const [index, bytes] of files.entries())
+          await testInfo.attach(`receipt-page-${index + 1}`, {
+            body: Buffer.from(bytes),
+            contentType: 'image/png'
+          });
+      } else {
+        expect(Array.from(bytes.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+        await images.saveAs(testInfo.outputPath('receipt-report.png'));
+      }
+      await page.keyboard.press('Escape');
+    } else {
+      await page.getByRole('banner').getByRole('link', {
+        name: '뒤로가기',
+        exact: true
+      }).click();
+    }
+    await expect(history).toBeVisible();
     await page.getByRole('combobox', {
       name: '입금 연도',
       exact: true
@@ -2118,6 +2292,59 @@ for (const width of [1440, 390]) {
       name: '입금 기록 5건',
       exact: true
     })).toBeVisible();
+    await receiptSearch.fill('2026-05');
+    await expect(history.getByRole('row')).toHaveCount(2);
+    await page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    }).click();
+    await report.getByRole('radio', {
+      name: 'PDF',
+      exact: true
+    }).check();
+    await expect(report.getByRole('img', {
+      name: 'PDF 1페이지 미리보기',
+      exact: true
+    })).toBeVisible({
+      timeout: 30000
+    });
+    await expect(report).toContainText('2026년');
+    await expect(report).toContainText('1건');
+    const filteredReady = page.waitForEvent('download');
+    await report.getByRole('button', {
+      name: 'PDF 다운로드',
+      exact: true
+    }).click();
+    const filteredDownload = await filteredReady;
+    const filteredTask = getDocument({
+      data: new Uint8Array(await readFile((await filteredDownload.path())!))
+    });
+    const filteredPdf = await filteredTask.promise;
+    const filteredPage = await filteredPdf.getPage(1);
+    const filteredText = (await filteredPage.getTextContent()).items.map((item) => 'str' in item ? item.str : '').join(' ');
+    expect(filteredText).toContain('2026-05-20');
+    expect(filteredText).not.toContain('2026-09-20');
+    await filteredTask.destroy();
+    if (width > 767) {
+      await page.keyboard.press('Escape');
+    } else {
+      await page.reload();
+      await expect(page.getByText('다운로드할 자료를 다시 선택해주세요', {
+        exact: true
+      })).toBeVisible();
+      await page.getByRole('banner').getByRole('link', {
+        name: '뒤로가기',
+        exact: true
+      }).click();
+      await expect(page.getByRole('combobox', {
+        name: '입금 연도',
+        exact: true
+      })).toContainText('2026년');
+      await expect(receiptSearch).toHaveValue('2026-05');
+      await expect(history.getByRole('row')).toHaveCount(2);
+    }
+    await receiptSearch.clear();
+    await expect(history.getByRole('row')).toHaveCount(6);
     await page.getByRole('combobox', {
       name: '입금 연도',
       exact: true

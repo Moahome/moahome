@@ -1,18 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { formatWon } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/button';
 import { DataTable } from '@/shared/ui/data-table';
-import { Dropdown } from '@/shared/ui/form-controls';
+import {
+  Dropdown,
+  Input
+} from '@/shared/ui/form-controls';
 import { ListHeader } from '@/shared/ui/list-header';
 import { Pagination } from '@/shared/ui/pagination';
 import { StateMessage } from '@/shared/ui/state-message';
-import { getConfirmedUnitReceipts } from '../../model/paymentPreview';
+import { ServiceIcon } from '@/shared/ui/service-icon';
 import { PaymentBadge } from '../_components/payment-badge/paymentBadge';
-import { usePaymentWorkspace } from '../payment-workspace-provider/paymentWorkspaceProvider';
 import styles from './monthlyReceiptsPage.module.css';
+import { useMonthlyReceiptsPage } from './_hooks/useMonthlyReceiptsPage';
 
 /** 세대의 확정 입금을 최신순으로 조회하며 연도·표시 개수는 조회 결과만 제한하고 수납 계산은 변경하지 않습니다. */
 export function MonthlyReceiptsPage({
@@ -24,28 +25,14 @@ export function MonthlyReceiptsPage({
   unitId: string;
   listPath: string;
 }) {
-  const router = useRouter();
   const {
-    ledger
-  } = usePaymentWorkspace();
-  const [year, setYear] = useState('ALL');
-  const [pageSize, setPageSize] = useState(10);
-  const [page, setPage] = useState(1);
-  const unit = ledger.units.find((item) => item.id === unitId);
-  const receipts = getConfirmedUnitReceipts(ledger, unitId, month);
-  const years = [...new Set(receipts.map((payment) => payment.date.slice(0, 4)))].sort().reverse();
-  const filtered = receipts.filter((payment) => year === 'ALL' || payment.date.startsWith(`${year}-`));
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  /** PC는 조회월·세대를 주소에 보존해 목록의 상세 모달을 복원하고 모바일은 기존 상세 페이지로 복귀합니다. */
-  function returnToDetail() {
-    const href = window.matchMedia('(max-width: 767px)').matches
-      ? `${listPath}/${month}/${encodeURIComponent(unitId)}`
-      : `${listPath}?month=${month}&unit=${encodeURIComponent(unitId)}`;
-    router.push(href);
-  }
+    unit, year, years, query, changeQuery, filtered, visible, pageSize, pageCount, currentPage, setPage, changeYear, changePageSize, returnToDetail, download
+  } = useMonthlyReceiptsPage(month, unitId, listPath);
+  let emptyTitle = '확정된 입금 내역이 없습니다.';
+  if (year !== 'ALL')
+    emptyTitle = '선택한 연도의 입금 내역이 없습니다.';
+  if (query.trim())
+    emptyTitle = '검색 결과가 없습니다.';
 
   return (
     <section
@@ -54,18 +41,33 @@ export function MonthlyReceiptsPage({
     >
       <ListHeader
         className={styles.header}
+        actionsClassName={styles.actions}
         menu={'통장 관리'}
         title={'전체 입금 내역'}
         titleId={'monthly-receipts-title'}
         description={unit ? `${unit.label} · ${month} 말 기준` : '세대 없음'}
         actions={(
-          <Button
-            className={styles['desktop-back']}
-            variant={'outline'}
-            onClick={returnToDetail}
-          >
-            목록
-          </Button>
+          <>
+            <Button
+              variant={'outline'}
+              disabled={download.disabled || !filtered.length}
+              leadingIcon={(
+                <ServiceIcon
+                  name={'download'}
+                />
+              )}
+              onClick={download.download}
+            >
+              다운로드
+            </Button>
+            <Button
+              className={styles['desktop-back']}
+              variant={'outline'}
+              onClick={returnToDetail}
+            >
+              목록
+            </Button>
+          </>
         )}
       />
       {unit ? (
@@ -85,6 +87,17 @@ export function MonthlyReceiptsPage({
           <div
             className={styles.filters}
           >
+            <Input
+              fieldClassName={styles['search-field']}
+              aria-label={'입금 내역 검색'}
+              placeholder={'입금자명, 입금일, 금액으로 검색'}
+              leadingIcon={<ServiceIcon
+                name={'search'}
+                           />}
+              value={query}
+              maxLength={200}
+              onChange={(event) => changeQuery(event.target.value)}
+            />
             <Dropdown
               aria-label={'입금 연도'}
               value={year}
@@ -98,10 +111,7 @@ export function MonthlyReceiptsPage({
                   label: `${value}년`
                 }))
               ]}
-              onChange={(value) => {
-                setYear(value);
-                setPage(1);
-              }}
+              onChange={changeYear}
             />
             <Dropdown
               aria-label={'입금 내역 표시 개수'}
@@ -110,10 +120,7 @@ export function MonthlyReceiptsPage({
                 value: String(value),
                 label: `${value}개씩 보기`
               }))}
-              onChange={(value) => {
-                setPageSize(Number(value));
-                setPage(1);
-              }}
+              onChange={changePageSize}
             />
           </div>
           <DataTable
@@ -123,9 +130,9 @@ export function MonthlyReceiptsPage({
             minWidth={520}
             emptyState={(
               <StateMessage
-                variant={year === 'ALL' ? 'empty-data' : 'no-results'}
+                variant={year === 'ALL' && !query.trim() ? 'empty-data' : 'no-results'}
                 layout={'inline'}
-                title={year === 'ALL' ? '확정된 입금 내역이 없습니다.' : '선택한 연도의 입금 내역이 없습니다.'}
+                title={emptyTitle}
               />
             )}
             columns={[
