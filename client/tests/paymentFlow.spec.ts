@@ -2360,6 +2360,7 @@ for (const width of [1440, 390]) {
     await filteredTask.destroy();
     if (width > 767) {
       await page.keyboard.press('Escape');
+      await expect(report).toHaveCount(0);
     } else {
       await page.reload();
       await expect(page.getByText('다운로드할 자료를 다시 선택해주세요', {
@@ -2376,7 +2377,9 @@ for (const width of [1440, 390]) {
       await expect(receiptSearch).toHaveValue('2026-05');
       await expect(history.getByRole('row')).toHaveCount(2);
     }
-    await receiptSearch.clear();
+    await receiptSearch.click();
+    await receiptSearch.press('ControlOrMeta+a');
+    await receiptSearch.press('Backspace');
     await expect(history.getByRole('row')).toHaveCount(6);
     await page.getByRole('combobox', {
       name: '입금 연도',
