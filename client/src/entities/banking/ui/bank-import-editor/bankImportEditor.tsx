@@ -28,7 +28,8 @@ export function BankImportEditor({
   expense,
   onReceiptChange,
   onExpenseChange,
-  disabled = false
+  disabled = false,
+  compact = false
 }: {
   direction: string;
   amount: string;
@@ -42,6 +43,7 @@ label: string }[];
   onReceiptChange: (draft: BankReceiptDraft) => void;
   onExpenseChange: (draft: ExpenseDraft) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   if (direction === 'EXPENSE' && !buildings.length)
     return (
@@ -88,6 +90,7 @@ label: string }[];
     return (
       <AllocationEditor
         total={amount}
+        compact={compact}
         expenseAccounts={expenseAccounts}
         draft={expense}
         buildings={buildings}
