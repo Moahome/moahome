@@ -10,13 +10,18 @@ import { getAccountLedger } from '../src/screens/accounting/ledger/api/accountLe
 import { sortLedger } from '../src/screens/accounting/ledger/model/accountLedgerSort';
 import { getLedgerDocuments } from '../src/screens/accounting/ledger/model/accountLedgerReport';
 import {
+  assetLedgerFixture,
   ledgerFixture,
   LEDGER_COST,
   LEDGER_REVENUE,
   LEDGER_PAYABLE,
-  LEDGER_BUILDING
+  LEDGER_BUILDING,
+  LEDGER_RECEIVABLE
 } from './support/accountLedger';
-import { SETTLEMENT_PROPERTY } from './support/monthlySettlement';
+import {
+  settlementId,
+  SETTLEMENT_PROPERTY
+} from './support/monthlySettlement';
 
 const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -199,7 +204,7 @@ test('최신순과 오래된순 정렬은 원본·누계·전체 다운로드 �
 });
 
 test('100·200 원장의 감소액·음수 누계를 검증하며 손익과 중복 합산하지 않는다', async () => {
-  const { assetLedgerFixture, LEDGER_ADVANCE } = await import('./support/accountLedger');
+  const { LEDGER_ADVANCE } = await import('./support/accountLedger');
   const { getLedgerSummary } = await import('../src/screens/accounting/ledger/model/accountLedgerReport');
   globalThis.fetch = async (input) => Response.json(assetLedgerFixture(new URL(String(input)).searchParams));
   const all = await getAccountLedger({
@@ -235,6 +240,49 @@ test('100·200 원장의 감소액·음수 누계를 검증하며 손익과 중�
   }]);
   expect(getLedgerDocuments(credit)[0].rows[0].at(-2)).toBe(BigInt(-50000));
   expect(credit.rows[0].cumulativeAmount).toBe('20000');
+});
+
+test('과납 환급은 조회 조건 없는 실제 출금 상세를 연결하고 다른 거래의 상세는 거부한다', async () => {
+  const query = {
+    propertyId: SETTLEMENT_PROPERTY,
+    startMonth: '2026-12',
+    endMonth: '2026-12',
+    accountId: LEDGER_RECEIVABLE
+  };
+  const data = assetLedgerFixture(new URLSearchParams(query));
+  const transactionId = settlementId(9970);
+  const refundId = `receivable-refund:${settlementId(9971)}`;
+  data.rows = [{
+    entry: {
+      id: refundId,
+      accountId: LEDGER_RECEIVABLE,
+      accountName: '미수금',
+      group: 'asset',
+      month: '2026-12',
+      buildingId: LEDGER_BUILDING,
+      amount: '50000',
+      source: {
+        kind: 'BANK',
+        id: transactionId,
+        date: '2026-12-05',
+        time: null,
+        name: '관리비 과납 환급',
+        context: '',
+        path: `/banking/transactions/${transactionId}`
+      }
+    },
+    cumulativeAmount: '50000',
+    sourceIds: [refundId]
+  }];
+  globalThis.fetch = async () => Response.json(data);
+  await expect(getAccountLedger(query)).resolves.toMatchObject({
+    rows: data.rows
+  });
+
+  data.rows[0].entry.source.path = `/banking/transactions/${settlementId(9972)}`;
+  await expect(getAccountLedger(query)).rejects.toMatchObject({
+    code: 'INVALID_RESPONSE'
+  });
 });
 
 
