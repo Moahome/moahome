@@ -28,7 +28,14 @@ public final class BankingResponse {
 	}
 
 	public record Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
-	    List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved, boolean manualBankLinked, UUID refundPaymentId) {
+	    List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved,
+	    boolean manualBankLinked, UUID refundPaymentId, String refundUnitLabel, String refundPayer) {
+		public Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
+			List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved,
+			boolean manualBankLinked, UUID refundPaymentId) {
+			this(id, category, note, mode, saveAsRule, allocations, accountCode, accountName, accountResolved,
+				manualBankLinked, refundPaymentId, null, null);
+		}
 		public Expense(UUID id, String category, String note, String mode, boolean saveAsRule,
 			List<Allocation> allocations, String accountCode, String accountName, boolean accountResolved, boolean manualBankLinked) {
 			this(id, category, note, mode, saveAsRule, allocations, accountCode, accountName, accountResolved, manualBankLinked, null);
