@@ -4034,13 +4034,15 @@ for (const width of [1440]) {
     await page.getByRole('button', {
       name: /^전체\s*\(/
     }).click();
-    await page.getByRole('textbox', {
+    const search = page.getByRole('textbox', {
       name: '수납 현황 세대 검색'
-    }).fill('125');
+    });
+    await search.fill('125');
     expect((await downloadRows('전체', 'search')).labels).toEqual(['102동 125호']);
-    await page.getByRole('textbox', {
-      name: '수납 현황 세대 검색'
-    }).fill('');
+    await search.click();
+    await search.press('ControlOrMeta+a');
+    await search.press('Backspace');
+    await expect(search).toHaveValue('');
     await page.getByRole('combobox', {
       name: '수납 현황 동 필터'
     }).click();
