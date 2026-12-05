@@ -190,12 +190,11 @@
 }
 
 .management-content {
-  flex: 1;
-  min-height: 0;
   padding-block: 16px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+}
+
+.menu-content {
+  display: contents;
 }
 
 .panel[data-management='true'] {
@@ -203,7 +202,29 @@
   padding-inline: 18px;
 
   .account {
+    flex-shrink: 0;
     padding-block: 16px;
+  }
+
+  .heading {
+    flex-shrink: 0;
+  }
+
+  .menu-content {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .footer {
+    margin-top: 0;
   }
 }
 

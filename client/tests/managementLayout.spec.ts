@@ -347,7 +347,7 @@ test('다른 계정은 이전 사용자의 최근 선택과 이름을 표시하�
 test('모바일 메뉴의 닫기·Escape·배경 클릭과 포커스·스크롤 복원·PC 경계 전환', async ({ page }) => {
   await page.setViewportSize({
     width: 320,
-    height: 844
+    height: 600
   });
   await page.goto(DASHBOARD);
   await expect(page.getByRole('main')).toContainText('관리 현황을 한눈에 확인하세요.');
@@ -374,11 +374,29 @@ test('모바일 메뉴의 닫기·Escape·배경 클릭과 포커스·스크롤 
     exact: true
   })).toBeVisible();
   await expect.poll(() => drawer.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  const dashboardLink = drawer.getByRole('link', {
+    name: '대시보드',
+    exact: true
+  });
+  const logout = drawer.getByRole('button', {
+    name: '로그아웃',
+    exact: true
+  });
+  await expect(logout).not.toBeInViewport();
+  await dashboardLink.hover();
+  await page.mouse.wheel(0, 900);
+  await expect(logout).toBeInViewport();
+  await expect(dashboardLink).not.toBeInViewport();
+  await expect(drawer.getByRole('button', {
+    name: '메뉴 닫기',
+    exact: true
+  })).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(drawer).not.toBeVisible();
   await expect(opener).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
   await opener.click();
+  await expect(dashboardLink).toBeInViewport();
   await page.mouse.click(3, 250);
   await expect(drawer).not.toBeVisible();
   await opener.click();

@@ -31,6 +31,7 @@ export function HeaderMobileMenu({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const menuContentRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const animationsRef = useRef<Animation[]>([]);
@@ -135,6 +136,9 @@ export function HeaderMobileMenu({
       return;
     dialogRef.current?.showModal();
     if (isManagement) {
+      // 다시 열면 관리 메뉴의 첫 항목부터 표시합니다.
+      if (menuContentRef.current)
+        menuContentRef.current.scrollTop = 0;
       window.history.pushState({
         ...window.history.state,
         moahomeMenu: historyId
@@ -266,73 +270,78 @@ export function HeaderMobileMenu({
               </strong>
             </div>
           </div>
-          {content ? (
-            isOpen && (
-              <div
-                className={styles['management-content']}
-              >
-                <MobileMenuContent
-                  renderContent={content}
-                  onNavigate={closeForNavigation}
-                />
-              </div>
-            )
-          ) : (
-            <nav
-              className={styles.navigation}
-              aria-label={'모바일 주요 메뉴'}
-            >
-              <p
-                className={styles['navigation-label']}
-              >
-                바로가기
-              </p>
-              <Link
-                href={homeHref}
-                aria-label={homeLabel}
-                onClick={closeMenu}
-              >
-                <span
-                  className={styles['shortcut-icon']}
-                  aria-hidden
+          <div
+            ref={menuContentRef}
+            className={styles['menu-content']}
+          >
+            {content ? (
+              isOpen && (
+                <div
+                  className={styles['management-content']}
                 >
-                  <ServiceIcon
-                    name={'home'}
-                    size={20}
+                  <MobileMenuContent
+                    renderContent={content}
+                    onNavigate={closeForNavigation}
                   />
-                </span>
-                <span
-                  className={styles['shortcut-copy']}
+                </div>
+              )
+            ) : (
+              <nav
+                className={styles.navigation}
+                aria-label={'모바일 주요 메뉴'}
+              >
+                <p
+                  className={styles['navigation-label']}
                 >
-                  <strong>
-                    {homeLabel}
-                  </strong>
-                  <span>
-                    {homeLabel === '시작 화면' ? '모아홈 시작 페이지로 이동' : `${homeLabel}으로 이동`}
+                  바로가기
+                </p>
+                <Link
+                  href={homeHref}
+                  aria-label={homeLabel}
+                  onClick={closeMenu}
+                >
+                  <span
+                    className={styles['shortcut-icon']}
+                    aria-hidden
+                  >
+                    <ServiceIcon
+                      name={'home'}
+                      size={20}
+                    />
                   </span>
-                </span>
-                <ServiceIcon
-                  name={'chevron'}
-                />
-              </Link>
-            </nav>
-          )}
-          <div
-            className={styles['account-menu']}
-          >
-            <AccountMenu
-              systemAdministrator={systemAdministrator}
-              replace={isManagement}
-              showLogout={false}
-              onNavigate={closeForNavigation}
-            />
-          </div>
-          <div
-            className={styles.footer}
-          >
-            <LogoutButton
-              variant={'profile'}
-            />
+                  <span
+                    className={styles['shortcut-copy']}
+                  >
+                    <strong>
+                      {homeLabel}
+                    </strong>
+                    <span>
+                      {homeLabel === '시작 화면' ? '모아홈 시작 페이지로 이동' : `${homeLabel}으로 이동`}
+                    </span>
+                  </span>
+                  <ServiceIcon
+                    name={'chevron'}
+                  />
+                </Link>
+              </nav>
+            )}
+            <div
+              className={styles['account-menu']}
+            >
+              <AccountMenu
+                systemAdministrator={systemAdministrator}
+                replace={isManagement}
+                showLogout={false}
+                onNavigate={closeForNavigation}
+              />
+            </div>
+            <div
+              className={styles.footer}
+            >
+              <LogoutButton
+                variant={'profile'}
+              />
+            </div>
           </div>
         </div>
       </dialog>
