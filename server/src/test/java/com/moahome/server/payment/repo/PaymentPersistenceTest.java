@@ -327,6 +327,9 @@ class PaymentPersistenceTest {
 		assertThat(row.status()).isEqualTo("CONFIRMED");
 		assertThat(row.expense().accountCode()).isEqualTo("102");
 		assertThat(row.expense().refundPaymentId()).isEqualTo(source);
+		assertThat(row.expense().refundPayer()).isEqualTo("김대표");
+		assertThat(row.expense().refundUnitLabel()).isEqualTo(service.workspace(user, property).units().stream()
+			.filter(value -> value.id().equals(unit)).findFirst().orElseThrow().label());
 		var statement = incomeStatements.get(user, property, "2026-10", "2026-10", null);
 		assertThat(statement.expenses()).noneMatch(e -> e.id().equals(saved.id()));
 		assertThat(statement.issues()).noneMatch(e -> saved.id().equals(e.expenseId()));

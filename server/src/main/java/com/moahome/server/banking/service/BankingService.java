@@ -210,14 +210,22 @@ public class BankingService {
 				    e.getRuleKey(), original.getBankAccountId(), result.category(), result.mode(), shares, result.accountCode()));
 		}
 		// 환급은 비용 저장소에 넣지 않고 지출 목록에만 미수금 반제 내역으로 표시합니다.
+		Map<UUID, PaymentResponse.Payment> paymentsById = ledger.payments().stream()
+			.collect(Collectors.toMap(PaymentResponse.Payment::id, payment -> payment));
+		Map<String, String> unitLabels = ledger.units().stream()
+			.collect(Collectors.toMap(unit -> unit.id().toString(), PaymentResponse.Unit::label));
 		for (var refund : ledger.refunds()) {
+			// 출금 적요의 이름을 추정하지 않고 실제로 연결한 원입금의 세대·입금자를 전달합니다.
+			PaymentResponse.Payment originalPayment = paymentsById.get(refund.paymentId());
 			List<BankingResponse.Allocation> refundParts = refund.buildingId() == null ? List.of()
 				: List.of(new BankingResponse.Allocation(refund.buildingId(), ledger.buildings().stream()
 					.filter(v -> v.id().equals(refund.buildingId())).map(PaymentResponse.Building::label)
 					.findFirst().orElse("동"), refund.amount(), null));
 			expenseByTransaction.put(refund.bankTransactionId(), new BankingResponse.Expense(refund.id(),
 				"관리비 환급", "원입금의 미사용 금액 반환", refundParts.isEmpty() ? "PROPERTY" : "AMOUNT", false,
-				refundParts, "102", "미수금", true, false, refund.paymentId()));
+				refundParts, "102", "미수금", true, false, refund.paymentId(),
+				originalPayment == null ? null : unitLabels.get(originalPayment.unitId()),
+				originalPayment == null ? null : originalPayment.payer()));
 		}
 
 		Map<UUID, List<IncomeAllocation>> allocatedIncome = incomeAllocations
