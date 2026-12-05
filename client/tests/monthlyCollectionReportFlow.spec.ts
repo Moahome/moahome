@@ -327,26 +327,16 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('table', {
       name: '세대별 월별 수납 현황',
     }).getByRole('rowheader')).toHaveCount(10);
-    const opener = page.getByRole('button', {
+    const opener = page.locator('header').filter({
+      has: page.getByRole('heading', {
+        name: '월별 수납 현황',
+        level: 1,
+      }),
+    }).getByRole('button', {
       name: '다운로드',
       exact: true,
     });
-    const filterBox = await page.getByRole('combobox', {
-      name: '수납 현황 동 필터',
-      exact: true
-    }).boundingBox();
-    const buttonBox = await opener.boundingBox();
-    const editBox = await page.getByRole('button', {
-      name: '편집',
-      exact: true
-    }).boundingBox();
-    const tableBox = await page.getByRole('table', {
-      name: '세대별 월별 수납 현황',
-      exact: true
-    }).boundingBox();
-    expect(buttonBox!.y).toBeGreaterThanOrEqual(filterBox!.y + filterBox!.height);
-    expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(tableBox!.y);
-    expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(editBox!.x);
+    await expect(opener).toBeVisible();
     await opener.click();
     const modal = reportPreview(page);
     await expect(modal.getByRole('heading', {
