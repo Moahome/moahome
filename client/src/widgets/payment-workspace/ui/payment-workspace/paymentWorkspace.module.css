@@ -28,25 +28,6 @@
   padding-top: 8px;
 }
 
-.filters {
-  display: grid;
-  grid-template-columns: minmax(240px, 290px) minmax(160px, 1fr) 140px 160px;
-  align-items: end;
-  gap: 12px;
-  padding: 16px;
-}
-
-.payer {
-  display: grid;
-  gap: 4px;
-
-  span {
-    color: var(--sub-text);
-    font-size: 12px;
-    font-weight: 400;
-  }
-}
-
 .filename {
   overflow-wrap: anywhere;
 }
@@ -55,37 +36,6 @@
   color: var(--sub-text);
   font-size: 12px;
   line-height: 1.5;
-}
-
-.workspace,
-.list-area {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.list {
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card);
-}
-
-.pagination {
-  padding: 0 16px;
-  border-top: 1px solid var(--border);
-}
-
-.footer {
-  padding: 16px;
-  color: var(--sub-text);
-  font-size: 12px;
 }
 
 .import-modal {
@@ -122,12 +72,6 @@
   }
 }
 
-@container (max-width: 940px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @container (max-width: 800px) {
   .header {
     align-items: stretch;
@@ -140,18 +84,7 @@
   }
 }
 
-@container (min-width: 541px) and (max-width: 940px) {
-  .filters {
-    grid-template-columns: minmax(240px, 1fr) minmax(0, 1fr);
-
-  }
-}
-
 @container (max-width: 540px) {
-  .filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .header-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -166,7 +99,6 @@
 }
 
 @container (max-width: 300px) {
-  .kpis,
   .header-actions {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -179,7 +111,6 @@
   gap: 16px;
 }
 
-.edit-heading,
 .selection-bar {
   display: flex;
   flex-wrap: wrap;
