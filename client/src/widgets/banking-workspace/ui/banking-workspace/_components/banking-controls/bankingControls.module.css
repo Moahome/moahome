@@ -1,6 +1,36 @@
 .header {
   align-items: flex-start;
+}
+
+.header,
+.transactions-header {
   margin-bottom: 0;
+}
+
+@media (min-width: 768px) {
+  .transactions-header {
+    display: grid;
+    grid-template-columns: minmax(165px, 1fr) minmax(0, max-content);
+    gap: 8px 24px;
+
+    > :first-child {
+      display: grid;
+      grid-column: 1;
+      grid-row: 1 / span 3;
+      grid-template-rows: subgrid;
+      align-items: center;
+      min-width: 0;
+
+      > :not(:first-child) {
+        margin-top: 0;
+      }
+    }
+
+    > .header-actions {
+      grid-area: 2 / 2;
+      justify-content: flex-end;
+    }
+  }
 }
 
 .upload-info {

@@ -49,7 +49,7 @@ export function BankingControls({
 }:Props) {
   return (<>
     <ListHeader
-      className={styles.header}
+      className={view === 'transactions' ? styles['transactions-header'] : styles.header}
       actionsClassName={view === 'upload' ? styles['upload-actions'] : styles['header-actions']}
       menu={'통장 관리'}
       title={title}

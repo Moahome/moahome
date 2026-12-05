@@ -4,12 +4,7 @@
   gap: 20px;
 
   .header {
-    align-items: flex-end;
     margin-bottom: 4px;
-  }
-
-  .header-actions {
-    flex-shrink: 0;
   }
 
   .closing-controls {
@@ -163,12 +158,11 @@
   }
 
   @media (width <= 1100px) {
-    .header-actions { width: 100%; }
     .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   @media (width <= 767px) {
-    .header { align-items: stretch; gap: 20px; }
+    .header { gap: 20px; }
     .header-actions > button { width: 100%; }
     .month-control { justify-content: flex-start; padding-inline-end: 0; }
     .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
