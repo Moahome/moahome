@@ -12,21 +12,17 @@
     flex-shrink: 0;
   }
 
-  .header-controls {
+  .closing-controls {
     display: grid;
-    justify-items: end;
     gap: 8px;
-  }
-
-  .header-buttons {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .month-picker {
-    width: 190px;
     min-width: 0;
+  }
+
+  .month-control {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+    padding-inline-end: 18px;
   }
 
 
@@ -168,15 +164,13 @@
 
   @media (width <= 1100px) {
     .header-actions { width: 100%; }
-    .header-controls { justify-items: start; }
     .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   @media (width <= 767px) {
     .header { align-items: stretch; gap: 20px; }
-    .header-controls { width: 100%; justify-items: stretch; }
-    .header-buttons { flex-direction: column; align-items: stretch; }
-    .month-picker { width: 100%; }
+    .header-actions > button { width: 100%; }
+    .month-control { justify-content: flex-start; padding-inline-end: 0; }
     .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .checklist { padding: 18px 16px; }
     .checklist-count { display: none; }

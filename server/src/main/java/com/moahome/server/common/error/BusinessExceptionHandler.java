@@ -60,7 +60,7 @@ public abstract class BusinessExceptionHandler {
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> duplicate(DataIntegrityViolationException exception) {
-		return ErrorResponses.of(HttpStatus.CONFLICT, conflictCode, conflictMessage);
+		return ErrorResponses.databaseConflict(exception, conflictCode, conflictMessage);
 	}
 
 	@ExceptionHandler(DataAccessException.class)

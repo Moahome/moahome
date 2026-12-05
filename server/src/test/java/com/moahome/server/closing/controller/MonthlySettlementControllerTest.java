@@ -5,7 +5,7 @@ import java.util.UUID;
 import com.moahome.server.auth.domain.AuthPrincipal;
 import com.moahome.server.auth.exception.AuthErrorCode;
 import com.moahome.server.auth.exception.AuthException;
-import com.moahome.server.closing.service.MonthlySettlementService;
+import com.moahome.server.closing.service.MonthlySettlementClosingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -30,7 +30,7 @@ class MonthlySettlementControllerTest {
 	@Autowired
 	MockMvc mvc;
 	@MockitoBean
-	MonthlySettlementService service;
+	MonthlySettlementClosingService service;
 	private final UUID user = UUID.randomUUID(), property = UUID.randomUUID();
 
 	@Test
@@ -42,8 +42,8 @@ class MonthlySettlementControllerTest {
 			new AuthPrincipal(user.toString(), UUID.randomUUID().toString()), null, List.of()));
 		mvc.perform(get(url).param("month", "2026-10").with(identity)).andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "no-store"));
-		verify(service).get(user, property, "2026-10");
-		when(service.get(user, property, "2026-10")).thenThrow(new AuthException(AuthErrorCode.ACCESS_DENIED));
+		verify(service).get(user, property, "2026-10", null);
+		when(service.get(user, property, "2026-10", null)).thenThrow(new AuthException(AuthErrorCode.ACCESS_DENIED));
 		mvc.perform(get(url).param("month", "2026-10").with(identity)).andExpect(status().isForbidden());
 	}
 

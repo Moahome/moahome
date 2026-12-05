@@ -56,7 +56,8 @@ export async function createMonthlyReportPdf(documents: readonly ReportDefinitio
     pdf.setFont('Pretendard', 'normal');
     pdf.setFontSize(8);
     pdf.setTextColor(color.muted);
-    pdf.text(`${monthLabel} 운영 현황 | ${metadata('조회시각')} 조회`, 13, 36);
+    const finalizedAt = metadata('확정 자료 기준시각');
+    pdf.text(`${monthLabel} 운영 현황 | ${finalizedAt ? `${finalizedAt} 확정 자료 기준` : `${metadata('조회시각')} 조회`}`, 13, 36);
     pdf.setDrawColor(color.border);
     pdf.setLineWidth(0.2);
     pdf.line(13, 42, 197, 42);

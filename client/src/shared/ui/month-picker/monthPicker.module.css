@@ -18,6 +18,14 @@
       outline-offset: -2px;
     }
   }
+
+  &[data-calendar-variant='default'] {
+    --calendar-trigger-color: var(--foreground);
+
+    > button[data-icon-only='true'] {
+      color: var(--foreground);
+    }
+  }
 }
 
 @media (max-width: 359px) {

@@ -2,12 +2,12 @@ import {
   useCallback,
   useMemo
 } from 'react';
-import { getReportPeriodLabel } from '@/shared/lib/pdf-report';
 import { ReportDownload } from '@/shared/ui/report-download';
 import type { MonthlySettlementSnapshot } from '../../../api/monthlySettlementApiTypes';
 import {
   createMonthlyReportWorkbook,
-  getMonthlyReportDocuments
+  getMonthlyReportDocuments,
+  getSettlementReportPeriod
 } from '../../../model/monthlyReport';
 import { createMonthlyReportPdf } from '../../../model/monthlyReportPdf';
 
@@ -28,10 +28,10 @@ presentation?: 'modal' | 'page' }) {
       presentation={presentation}
       title={`${data.month.replace('-', '년 ')}월 월별 정산 종합보고서`}
       description={data.balances.buildings.length ? '한 달의 청구·수납·미납, 동별 자금과 외부 부담금 회수 현황을 확인하세요.' : '한 달의 청구·수납·미납, 통장 잔액과 외부 부담금 회수 현황을 확인하세요.'}
-      filename={`모아홈_월별정산_${data.month}`}
+      filename={`모아홈_월별정산_${data.month}${data.closing?.reportRevision ? `_확정본${data.closing.reportRevision}` : ''}`}
       sourceKey={`${data.propertyId}:${data.month}:${data.generatedAt}`}
       documents={documents}
-      scopeLabel={`관리대상 전체 · ${getReportPeriodLabel(data)}`}
+      scopeLabel={`관리대상 전체 · ${getSettlementReportPeriod(data)}`}
       createWorkbook={createWorkbook}
       createPdf={createPdf}
       onClose={onClose}

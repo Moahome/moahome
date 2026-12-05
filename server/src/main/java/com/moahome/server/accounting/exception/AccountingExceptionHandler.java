@@ -70,7 +70,7 @@ public class AccountingExceptionHandler {
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> conflict(DataIntegrityViolationException exception) {
-		return error(HttpStatus.CONFLICT, "ACCOUNTING_REVIEW_CONFLICT", "최신 회계 자료를 다시 확인해주세요.");
+		return ErrorResponses.databaseConflict(exception, "ACCOUNTING_REVIEW_CONFLICT", "최신 회계 자료를 다시 확인해주세요.");
 	}
 
 	@ExceptionHandler(DataAccessException.class)

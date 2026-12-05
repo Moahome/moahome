@@ -1,0 +1,83 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  > span {
+    padding: 3px 8px;
+    border-radius: 6px;
+    color: var(--sub-text);
+    background: var(--background);
+    font-size: 12px;
+    font-weight: 650;
+
+    &[data-closed='true'] {
+      color: var(--primary-dark);
+      background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.events, .issues {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events {
+  margin-top: 14px;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+
+  li p {
+    margin: 0;
+    color: var(--sub-text);
+    font-size: 13px;
+  }
+}
+
+.issues a {
+  color: var(--primary-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (width <= 540px) {
+  .bar { align-items: stretch; flex-direction: column; }
+  .actions > button { flex: 1; }
+}

@@ -2,12 +2,15 @@
 
 import {
   useEffect,
+  useId,
   useRef,
   type ComponentPropsWithoutRef,
+  type ReactNode,
   type RefObject
 } from 'react';
 import styles from './clientModal.module.css';
 import { ClientModalContext } from './clientModalContext';
+import { ModalCloseButton } from './modalCloseButton';
 
 interface ClientModalProps extends Omit<ComponentPropsWithoutRef<'dialog'>, 'open' | 'onCancel' | 'onClose'> {
   onClose: () => void;
@@ -15,6 +18,8 @@ interface ClientModalProps extends Omit<ComponentPropsWithoutRef<'dialog'>, 'ope
   closeOnOutsideClick?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
+  heading?: string;
+  actions?: ReactNode;
 }
 
 /** 네이티브 모달의 포커스 제한·스크롤 잠금·중첩 닫기와 원래 조작 위치 복귀를 공통으로 처리합니다. */
@@ -24,6 +29,8 @@ export function ClientModal({
   closeOnOutsideClick = false,
   initialFocusRef,
   fallbackFocusRef,
+  heading,
+  actions,
   children,
   onClick,
   onPointerDown,
@@ -31,6 +38,9 @@ export function ClientModal({
   ...dialogProps
 }: ClientModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
+  const focusRef = initialFocusRef ?? (heading ? closeRef : undefined);
   const outsidePointerDown = useRef(false);
 
   useEffect(() => {
@@ -44,7 +54,7 @@ export function ClientModal({
     dialog?.showModal();
     if (ownsScrollLock)
       document.body.style.overflow = 'hidden';
-    initialFocusRef?.current?.focus({
+    focusRef?.current?.focus({
       preventScroll: true
     });
 
@@ -59,12 +69,13 @@ export function ClientModal({
         preventScroll: true
       });
     };
-  }, [initialFocusRef, fallbackFocusRef]);
+  }, [focusRef, fallbackFocusRef]);
 
   return (
     <dialog
       {...dialogProps}
-      className={[styles.dialog, className].filter(Boolean).join(' ')}
+      className={[styles.dialog, heading && styles.panel, className].filter(Boolean).join(' ')}
+      aria-labelledby={heading ? headingId : dialogProps['aria-labelledby']}
       ref={dialogRef}
       onPointerDown={(event) => {
         onPointerDown?.(event);
@@ -93,7 +104,27 @@ export function ClientModal({
       <ClientModalContext.Provider
         value={true}
       >
+        {heading && (
+          <header>
+            <h2
+              id={headingId}
+            >
+              {heading}
+            </h2>
+            <ModalCloseButton
+              ref={closeRef}
+              aria-label={`${heading} 닫기`}
+              disabled={busy}
+              onClick={onClose}
+            />
+          </header>
+        )}
         {children}
+        {heading && actions && (
+          <footer>
+            {actions}
+          </footer>
+        )}
       </ClientModalContext.Provider>
     </dialog>
   );

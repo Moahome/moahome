@@ -24,6 +24,7 @@ import {
 import { SummaryCard } from '@/shared/ui/summary-card';
 import { getMonthlySettlement } from '../api/monthlySettlementApi';
 import { getSettlementReport } from '../model/monthlySettlement';
+import { SettlementClosing } from './_components/settlement-closing/settlementClosing';
 import { SettlementDownload } from './_components/settlement-download/settlementDownload';
 import { SettlementDetails } from './_components/settlement-details/settlementDetails';
 import styles from './monthlySettlementPage.module.css';
@@ -63,7 +64,7 @@ function getCheckLabel(id: string, count: number): string {
   return '확인 필요';
 }
 
-/** 월별 정산의 조회·점검·다운로드를 연결하고 원천 업무와 마감 상태는 변경하지 않습니다. */
+/** 조회 월과 확정본 선택을 화면·점검·다운로드에 같은 범위로 적용합니다. */
 export function MonthlySettlementPage({
   propertyId
 }: { propertyId: string }) {
@@ -71,14 +72,17 @@ export function MonthlySettlementPage({
   const router = useRouter();
   const search = useSearchParams();
   const rawMonth = search.get('month');
+  const rawRevision = search.get('reportRevision');
+  const reportRevision = rawRevision === null ? undefined : Number(rawRevision);
+  const validRevision = rawRevision === null || (/^[1-9][0-9]{0,9}$/.test(rawRevision) && Number(rawRevision) <= 2147483647);
   const validMonth = rawMonth === null || /^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(rawMonth);
   const base = `/manage/${propertyId}`;
   const query = useQuery({
-    queryKey: ['monthly-settlement', session.data?.id, propertyId, rawMonth],
+    queryKey: ['monthly-settlement', session.data?.id, propertyId, rawMonth, reportRevision],
     queryFn: ({
       signal
-    }) => getMonthlySettlement(propertyId, rawMonth ?? undefined, signal),
-    enabled: Boolean(session.data) && validMonth,
+    }) => getMonthlySettlement(propertyId, rawMonth ?? undefined, signal, reportRevision),
+    enabled: Boolean(session.data) && validMonth && validRevision,
     retry: false,
     gcTime: 0
   });
@@ -86,7 +90,7 @@ export function MonthlySettlementPage({
     openDownload
   } = useReportDownload();
   const data = query.data;
-  const ready = Boolean(data && !query.isFetching && !query.isError && validMonth);
+  const ready = Boolean(data && !query.isFetching && !query.isError && validMonth && validRevision);
   const report = ready && data ? getSettlementReport(data) : null;
   const month = validMonth ? rawMonth ?? data?.month ?? '' : '';
   const href = (path: string) => `${base}/${path}?month=${month}`;
@@ -95,6 +99,20 @@ export function MonthlySettlementPage({
   function changeMonth(value: string) {
     const params = new URLSearchParams(search.toString());
     params.set('month', value);
+    params.delete('reportRevision');
+    router.replace(`${base}/accounting/settlement?${params}`, {
+      scroll: false
+    });
+  }
+
+  /** 이력에서 선택한 보고서 번호를 URL에 두어 새로고침 후에도 같은 확정본을 읽습니다. */
+  function selectReport(revision?: number) {
+    const params = new URLSearchParams(search.toString());
+    params.set('month', month);
+    if (revision === undefined)
+      params.delete('reportRevision');
+    else
+      params.set('reportRevision', String(revision));
     router.replace(`${base}/accounting/settlement?${params}`, {
       scroll: false
     });
@@ -112,59 +130,70 @@ export function MonthlySettlementPage({
         className={styles.header}
         actionsClassName={styles['header-actions']}
         actions={(
-          <div
-            className={styles['header-controls']}
-          >
-            <div
-              className={styles['header-buttons']}
-            >
-              <div
-                className={styles['month-picker']}
-              >
-                <MonthPicker
-                  label={'조회 월'}
-                  labelHidden
-                  value={month}
-                  onChange={changeMonth}
-                />
-              </div>
-              <Button
-                variant={'outline'}
-                leadingIcon={(
-                  <ServiceIcon
-                    name={'download'}
+          <Button
+            variant={'outline'}
+            leadingIcon={(
+              <ServiceIcon
+                name={'download'}
+              />
+            )}
+            disabled={!ready}
+            onClick={() => {
+              if (!ready || !data)
+                return;
+              openDownload({
+                pageHref: `${base}/accounting/settlement/download?month=${month}${rawRevision ? `&reportRevision=${rawRevision}` : ''}`,
+                render: (presentation, onClose) => (
+                  <SettlementDownload
+                    data={data}
+                    presentation={presentation}
+                    onClose={onClose}
                   />
-                )}
-                disabled={!ready}
-                onClick={() => {
-                  if (!ready || !data)
-                    return;
-                  openDownload({
-                    pageHref: `${base}/accounting/settlement/download?month=${month}`,
-                    render: (presentation, onClose) => (
-                      <SettlementDownload
-                        data={data}
-                        presentation={presentation}
-                        onClose={onClose}
-                      />
-                    )
-                  });
-                }}
-              >
-                다운로드
-              </Button>
-            </div>
-          </div>
+                )
+              });
+            }}
+          >
+            다운로드
+          </Button>
         )}
       />
-      {!validMonth && (
+      <div
+        className={styles['closing-controls']}
+      >
+        <div
+          className={styles['month-control']}
+          role={'group'}
+          aria-label={'조회 월 이동'}
+        >
+          <MonthPicker
+            label={'조회 월'}
+            labelHidden
+            navigation
+            variant={'default'}
+            value={month}
+            onChange={changeMonth}
+          />
+        </div>
+        {data?.closing && !query.isError && (
+          <SettlementClosing
+            key={`${propertyId}:${month}`}
+            propertyId={propertyId}
+            month={month}
+            closing={data.closing}
+            viewingHistory={rawRevision !== null}
+            onSelectReport={selectReport}
+            onRefresh={() => void query.refetch()}
+          />
+        )}
+      </div>
+      {(!validMonth || !validRevision) && (
         <p
           role={'alert'}
         >
           조회할 월을 다시 선택해주세요.
         </p>
       )}
-      {validMonth && query.isPending && (
+      {validMonth && validRevision && query.isPending && (
         <LoadingState
           title={'월별 정산 자료를 불러오고 있어요.'}
         />

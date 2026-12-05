@@ -1,6 +1,10 @@
 .picker {
   min-width: 0;
 
+  &[data-variant='default'] .trigger {
+    --button-tone: var(--calendar-trigger-color, var(--sub-text));
+  }
+
   &[data-variant='text'] {
     .trigger {
       min-height: 40px;

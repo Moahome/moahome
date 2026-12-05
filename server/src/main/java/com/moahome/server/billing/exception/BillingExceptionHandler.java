@@ -41,7 +41,7 @@ public class BillingExceptionHandler {
 	/** DB 유일성 충돌도 동일한 중복 안내로 반환하고 SQL·제약 이름은 노출하지 않습니다. */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> duplicate(DataIntegrityViolationException exception) {
-		return error(HttpStatus.CONFLICT, "BILLING_CONFLICT", "관리비 정보가 변경되었습니다. 다시 확인해주세요.");
+		return ErrorResponses.databaseConflict(exception, "BILLING_CONFLICT", "관리비 정보가 변경되었습니다. 다시 확인해주세요.");
 	}
 
 	@ExceptionHandler(DataAccessException.class)

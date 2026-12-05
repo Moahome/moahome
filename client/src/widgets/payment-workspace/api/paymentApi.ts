@@ -121,6 +121,8 @@ export async function previewBankFile(propertyId: string, file: File): Promise<B
 export function paymentError(error: unknown): string {
   if (!(error instanceof ApiError))
     return '입금 정보를 처리하지 못했어요.';
+  if (error.code === 'SETTLEMENT_PERIOD_LOCKED')
+    return error.message;
   const messages: Record<string, string> = {
     OPENING_BALANCE_REQUIRED: '관리비 부과의 기존 잔액 인계에서 관리 시작을 먼저 확정해주세요.',
     PAYMENT_BEFORE_OPENING_CUTOFF: '기존 장부 기준일 이전 입금은 인계 잔액에 포함되어 신규 수납으로 반영할 수 없어요.',
