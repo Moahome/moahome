@@ -416,32 +416,10 @@
 }
 
 .body[data-refund='true'] {
-  gap: 16px;
-  padding: 24px;
-  background: color-mix(in srgb, var(--border) 75%, var(--background));
-}
-@media (max-width: 767px) {
-  .page[data-refund='true'] { width: auto; margin: -24px -20px -96px; }
-  .body[data-refund='true'] { overflow: visible; padding: 16px; }
+  gap: 0;
+  background: var(--card);
 }
 
-.header-icon { display: grid; flex-shrink: 0; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: color-mix(in srgb, var(--card) 15%, transparent); }
-@media (min-width: 1024px) {
-  .page[data-refund='true']:has([data-refund-processing]) { max-width: 1120px; }
-  .modal[data-refund='true']:has([data-refund-processing]) { width: min(1120px, calc(100vw - 64px)); }
-  .modal[data-refund='true'] .header { justify-content: flex-start; gap: 16px; padding: 22px 28px; background: linear-gradient(115deg, var(--primary-dark), var(--primary)); color: var(--card); }
-  .modal[data-refund='true'] .header > div { flex: 1; }
-  .modal[data-refund='true'] .header p { color: var(--card); opacity: 0.85; }
-  .modal[data-refund='true'] .header button[data-modal-close='true'] { color: var(--card); }
-  .modal[data-refund='true'] .header button[data-modal-close='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--card) 15%, transparent); }
-  .body[data-refund='true']:has([data-refund-processing]) { display: grid; grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.3fr); grid-template-rows: auto 1fr auto; grid-template-areas: 'transaction fields' 'processing fields' 'footer footer'; column-gap: 24px; row-gap: 0; align-items: stretch; background: var(--card); }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-form], .body[data-refund='true']:has([data-refund-processing]) [data-refund-editor] { display: contents; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-transaction] { grid-area: transaction; border-bottom: 0; border-radius: 14px 14px 0 0; box-shadow: none; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-processing] { grid-area: processing; align-content: start; position: relative; padding: 20px 18px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 14px 14px; background: var(--card); }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-processing]::before { position: absolute; top: 0; right: 18px; left: 18px; height: 1px; background: var(--border); content: ''; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-fields] { grid-area: fields; align-content: start; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-fields] > section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-footer] { grid-area: footer; display: flex; align-items: center; justify-content: flex-end; gap: 20px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-footer] > p { margin-right: auto; }
-  .body[data-refund='true']:has([data-refund-processing]) [data-refund-footer] > button { width: auto; min-width: 180px; }
+.header-icon {
+  display: none;
 }

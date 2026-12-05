@@ -1,23 +1,120 @@
 .choice {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--card);
-
   p {
     margin: 0;
     color: var(--sub-text);
+    line-height: 1.6;
     overflow-wrap: anywhere;
   }
+
+  .help {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+    svg {
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+
+  }
+
+  &[data-aligned='true'] {
+    padding: 0;
+    border: 0;
+    .choice-field, .allocation-summary {
+      display: grid;
+      grid-template-columns: var(--expense-label-width, 136px) minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+    }
+
+    .choice-field > label {
+      font-size: 18px;
+    }
+
+    .help {
+      margin-left: calc(var(--expense-label-width, 136px) + 24px);
+    }
+
+  }
+
+}
+
+.allocation-summary {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  > span {
+    color: var(--sub-text);
+    font-size: 14px;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--background);
+    font-size: 14px;
+    > span {
+      color: var(--sub-text);
+    }
+
+    > strong {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+
+  }
+
 }
 
 .link {
   display: grid;
   gap: 12px;
-
   > button {
     justify-self: end;
   }
+
+}
+
+@media (max-width: 767px) {
+  .choice[data-aligned='true'] {
+    .choice-field, .allocation-summary {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .choice-field > label {
+      font-size: 16px;
+    }
+
+    .help {
+      margin-left: 0;
+    }
+
+  }
+
+  .allocation-summary ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
 }
