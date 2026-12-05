@@ -85,8 +85,7 @@ export function useBankingRowPresentation({
       if (row.expense?.refundPaymentId || (preview && expenseDraft(row).accountCode === '102'))
         return {
           kind: 'EXPENSE',
-          title: preview ? '관리비 환급 예정' : '관리비 환급',
-          detail: '102 미수금 반제'
+          title: preview ? '관리비 환급 예정' : '관리비 환급'
         };
 
       if (preview && !transferRows.includes(row.id) && manualExpenseLinks[row.id] && manualExpenseLinks[row.id] !== NEW_EXPENSE_CHOICE) {

@@ -8,6 +8,8 @@ import type {
 export type BankingExpense = ExpenseDraft & {
   id: string;
   manualBankLinked?: boolean;
+  refundUnitLabel?: string | null;
+  refundPayer?: string | null;
 };
 
 export type BankingTransaction = {

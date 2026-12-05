@@ -1,8 +1,32 @@
-.history { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
-.history h3, .history p, .history dl, .history ul { margin: 0; }
-.history dl { display: grid; gap: 10px; }
-.history dl div { display: flex; justify-content: space-between; gap: 16px; }
-.history dt, .history p { color: var(--sub-text); }
-.history dd { margin: 0; font-weight: 600; }
-.history ul { padding-left: 20px; display: grid; gap: 8px; }
-.history a { color: var(--primary); }
+.history {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+
+  h3, dl {
+    margin: 0;
+  }
+
+  dl {
+    display: grid;
+    gap: 10px;
+
+    div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+  }
+
+  dt {
+    color: var(--sub-text);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}

@@ -48,7 +48,7 @@ export function getReceiptReportDocument(data: ReceiptReportSnapshot): ReportDef
     }],
     rows: receipts.map((payment) => [payment.date, payment.payer, BigInt(payment.amount), '확정']),
     total: ['합계', `${receipts.length}건`, total, ''],
-    note: '조회월 말까지의 확정 입금을 최신순으로 표시합니다. 취소·미확정 입금은 제외하며, 입금액은 청구 충당액과 다를 수 있습니다.'
+    note: '조회월 말까지의 확정 입금을 최신순으로 표시합니다. 취소·미확정·전액 환급 입금은 제외합니다.'
   };
 }
 

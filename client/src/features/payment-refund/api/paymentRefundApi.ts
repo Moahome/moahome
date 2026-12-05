@@ -4,6 +4,7 @@ import type {
   RefundCandidate,
   RefundMatch,
   RefundMatchInput,
+  RefundReceiptLedger,
   RefundSelection,
   SavedRefund
 } from './paymentRefundTypes';
@@ -11,6 +12,26 @@ import type {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AMOUNT = /^[0-9]{1,15}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 구버전 통장 응답에 대상명이 없으면 같은 관리대상의 수납 원장에서 연결된 원입금을 찾습니다. */
+export async function getRefundReceiptOwner(propertyId: string, paymentId: string, signal?: AbortSignal) {
+  const ledger = await authenticatedAPI<RefundReceiptLedger>({
+    url: `/api/properties/${propertyId}/payments/workspace`,
+    signal
+  });
+  if (ledger?.propertyId !== propertyId || !Array.isArray(ledger.payments) || !Array.isArray(ledger.units))
+    throw new ApiError(200, 'INVALID_RESPONSE', '환급 대상 정보를 불러올 수 없습니다.');
+  const payment = ledger.payments.find((item) => item?.id === paymentId);
+  if (!payment || payment.status !== 'CONFIRMED' || payment.receiptType === 'OTHER'
+    || !UUID.test(payment.unitId) || typeof payment.payer !== 'string')
+    return null;
+  const unit = ledger.units.find((item) => item?.id === payment.unitId);
+
+  return {
+    unitLabel: typeof unit?.label === 'string' ? unit.label : '',
+    payer: payment.payer
+  };
+}
 
 /** 후보는 서버의 현재 반환 가능액만 사용하며 금액은 원 단위 문자열로 검증합니다. */
 export async function getRefundCandidates(propertyId: string, date: string, signal?: AbortSignal) {

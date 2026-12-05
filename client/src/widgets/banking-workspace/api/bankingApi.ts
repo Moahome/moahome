@@ -50,6 +50,8 @@ function validRows(rows: BankingTransaction[]): boolean {
       && row.incomeAllocation.allocations.length > 0 && row.incomeAllocation.allocations.every((a) => (a.buildingId === null || UUID.test(a.buildingId)) && typeof a.label === 'string' && AMOUNT.test(a.amount) && BigInt(a.amount) > BigInt(0))
       && row.incomeAllocation.allocations.reduce((sum, a) => sum + BigInt(a.amount), BigInt(0)) === BigInt(row.amount)))
     && (row.expense === null || (UUID.test(row.expense.id) && typeof row.expense.category === 'string'
+      && (row.expense.refundUnitLabel == null || (Boolean(row.expense.refundPaymentId) && typeof row.expense.refundUnitLabel === 'string'))
+      && (row.expense.refundPayer == null || (Boolean(row.expense.refundPaymentId) && typeof row.expense.refundPayer === 'string'))
       && (row.expense.accountCode == null || (typeof row.expense.accountCode === 'string' && (/^8\d{2}$/.test(row.expense.accountCode) || (row.expense.accountCode === '102' && UUID.test(row.expense.refundPaymentId ?? '')))))
       && (row.expense.accountName == null || (typeof row.expense.accountName === 'string' && Boolean(row.expense.accountName.trim())))
       && ['EQUAL', 'RATIO', 'AMOUNT', 'PROPERTY'].includes(row.expense.mode) && Array.isArray(row.expense.allocations)

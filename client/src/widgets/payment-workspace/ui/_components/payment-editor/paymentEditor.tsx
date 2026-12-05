@@ -592,14 +592,6 @@ id: number } | null>(null);
               {formatWon(totals.prepaid)}
             </strong>
           </div>
-          <p>
-            입금 전액을 세대에 누적합니다. 미납이 없으면 선입금으로 보관하고 다음 관리비에 반영합니다.
-          </p>
-          {totals.refunded > BigInt(0) && <p>
-            누적 입금 중
-            {formatWon(totals.refunded)}
-            을 환급했습니다. 미납·선입금은 환급액을 제외한 잔액입니다.
-          </p>}
           {payment.status === 'CANCELED' && (
             <p>
               취소된 입금은 누적 수납액에 포함되지 않습니다.
