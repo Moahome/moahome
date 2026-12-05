@@ -46,7 +46,6 @@ import {
 } from '../../../model/monthlyRange';
 import type { MonthlyCollectionFilters } from '../../../model/paymentPreviewTypes';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
-import { MonthlyExportButton } from '../monthly-download/monthlyDownload';
 import { MonthlyDetail } from '../monthly-detail/monthlyDetail';
 import {
   MONTHLY_STATUS_TONES,
@@ -459,25 +458,15 @@ month: string } | null>(() => {
             >
               {selecting ? `${checkedIds.size}세대 선택` : `총 ${filtered.length}세대`}
             </span>
-            <div
-              className={styles['table-actions']}
+            <Button
+              variant={'text'}
+              size={'sm'}
+              aria-pressed={selecting}
+              disabled={!filtered.length && !selecting}
+              onClick={onToggleSelection}
             >
-              <MonthlyExportButton
-                month={month}
-                range={range}
-                filters={filters}
-                selectedRowKeys={selectedRowKeys}
-              />
-              <Button
-                variant={'text'}
-                size={'sm'}
-                aria-pressed={selecting}
-                disabled={!filtered.length && !selecting}
-                onClick={onToggleSelection}
-              >
-                {selecting ? '완료' : '편집'}
-              </Button>
-            </div>
+              {selecting ? '완료' : '편집'}
+            </Button>
           </div>
           <DataTable
             label={'세대별 월별 수납 현황'}
@@ -507,11 +496,6 @@ month: string } | null>(() => {
               onPageChange={setPage}
             />
           </div>
-          <p
-            className={styles.footer}
-          >
-            선입금 탭은 조회월 말에 잔액이 남은 세대이며, 당월 부과가 없는 세대와 기존 인계 선납도 포함합니다. 미수금은 양수 청구의 충당액으로 계산하며 0원·음수 부과는 정산 확인 대상입니다.
-          </p>
         </section>
 
       </div>

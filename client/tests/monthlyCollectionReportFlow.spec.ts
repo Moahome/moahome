@@ -70,7 +70,7 @@ test('수납 요약 도움말은 음수 이월과 신규 청구·선입금 충�
   }
 });
 
-test('모바일 수납 상태는 한 줄에서 가로 이동하고 필터 아래 다운로드를 열 수 있음', async ({ page }) => {
+test('모바일 수납 상태는 한 줄에서 가로 이동하고 제목 영역에서 다운로드를 열 수 있음', async ({ page }) => {
   await page.setViewportSize({
     width: 390,
     height: 844
@@ -91,7 +91,12 @@ test('모바일 수납 상태는 한 줄에서 가로 이동하고 필터 아래
   await tabs.getByRole('button', {
     name: /전체/
   }).click();
-  const download = page.getByRole('button', {
+  const download = page.locator('header').filter({
+    has: page.getByRole('heading', {
+      name: '월별 수납 현황',
+      level: 1
+    })
+  }).getByRole('button', {
     name: '다운로드',
     exact: true
   });

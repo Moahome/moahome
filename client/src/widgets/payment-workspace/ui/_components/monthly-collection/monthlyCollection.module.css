@@ -45,15 +45,6 @@
   font-size: 14px;
 }
 
-.table-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .selection-checkbox {
   display: block;
   width: 18px;
@@ -66,13 +57,6 @@
     outline: 2px solid var(--primary);
     outline-offset: 3px;
   }
-}
-
-.footer {
-  padding: 16px 18px;
-  color: var(--sub-text);
-  font-size: 12px;
-  line-height: 1.7;
 }
 
 .unit-label {

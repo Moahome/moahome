@@ -70,6 +70,7 @@ import type {
   PreviewPayment
 } from '../../model/paymentPreviewTypes';
 import { MonthlyCollection } from '../_components/monthly-collection/monthlyCollection';
+import { MonthlyExportButton } from '../_components/monthly-download/monthlyDownload';
 import { PaymentBadge } from '../_components/payment-badge/paymentBadge';
 import { PaymentDetail } from '../_components/payment-detail/paymentDetail';
 import { getPaymentStatusLabel } from '../_components/payment-editor/paymentEditor';
@@ -390,12 +391,12 @@ ids: string[] } | null>(null);
       aria-labelledby={'payment-title'}
     >
       <ListHeader
-        className={styles.header}
-        actionsClassName={styles['header-actions']}
-        menu={view === 'matching' ? (banking ? '통장 관리' : '입금 관리') : undefined}
+        className={view === 'monthly' ? styles['monthly-header'] : styles.header}
+        actionsClassName={view === 'matching' ? styles['header-actions'] : undefined}
+        menu={banking || view === 'monthly' ? '통장 관리' : '입금 관리'}
         title={view === 'matching' ? '입금 확인·매칭' : '월별 수납 현황'}
         titleId={'payment-title'}
-        description={view === 'matching' ? '명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.' : undefined}
+        description={view === 'matching' ? '명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.' : '세대별 납부 상태와 미납액을 확인합니다.'}
         actions={view === 'matching' ? (
           <>
             {ledger.payments.some((payment) => payment.source === 'BANK_IMPORT' && payment.status === 'PENDING' && payment.unitId) && (
@@ -438,7 +439,14 @@ ids: string[] } | null>(null);
               통장 내역 가져오기
             </Button>
           </>
-        ) : undefined}
+        ) : (
+          <MonthlyExportButton
+            month={selectedMonth}
+            range={range}
+            filters={monthlyFilters}
+            selectedRowKeys={monthlySelectedKeys}
+          />
+        )}
       />
       {view === 'matching' && (
         <p

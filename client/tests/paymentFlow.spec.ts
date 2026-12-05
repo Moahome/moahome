@@ -1097,22 +1097,29 @@ for (const view of ['matching', 'monthly'] as const) {
         }).boundingBox();
         const searchBox = await search.boundingBox();
         expect(searchBox!.y + searchBox!.height).toBeLessThan(tabs!.y);
-        const download = page.getByRole('button', {
+        const title = page.getByRole('heading', {
+          name: '월별 수납 현황',
+          level: 1
+        });
+        const download = page.locator('header').filter({
+          has: title
+        }).getByRole('button', {
           name: '다운로드',
           exact: true
         });
         await expect(download).toHaveCSS('background-color', 'rgb(255, 255, 255)');
         await expect(download).toHaveCSS('color', 'rgb(37, 99, 235)');
         await expect(download.locator('svg')).toHaveCount(1);
-        if (width < 768) {
-          const downloadBox = await download.boundingBox();
-          const sizeBox = await size.boundingBox();
-          const tableBox = await table.boundingBox();
-          // 다운로드는 필터 아래·표 위의 도구 줄에 놓이며 모바일에서도 화면 밖으로 잘리지 않아야 합니다.
-          expect(downloadBox!.y).toBeGreaterThanOrEqual(sizeBox!.y + sizeBox!.height);
-          expect(downloadBox!.y + downloadBox!.height).toBeLessThanOrEqual(tableBox!.y);
-          expect(downloadBox!.x).toBeGreaterThanOrEqual(0);
-          expect(downloadBox!.x + downloadBox!.width).toBeLessThanOrEqual(width);
+        const downloadBox = await download.boundingBox();
+        const titleBox = await title.boundingBox();
+        const summaryBox = await summary.boundingBox();
+        expect(downloadBox!.y + downloadBox!.height).toBeLessThan(summaryBox!.y);
+        expect(downloadBox!.x).toBeGreaterThanOrEqual(0);
+        expect(downloadBox!.x + downloadBox!.width).toBeLessThanOrEqual(width);
+        if (width >= 768) {
+          expect(downloadBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+          expect(downloadBox!.y).toBeLessThan(titleBox!.y + titleBox!.height);
+          expect(downloadBox!.y + downloadBox!.height).toBeGreaterThan(titleBox!.y);
         }
       }
     }

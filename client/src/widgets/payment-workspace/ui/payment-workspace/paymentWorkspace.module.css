@@ -8,6 +8,10 @@
 
 .header {
   align-items: flex-start;
+}
+
+.header,
+.monthly-header {
   margin-bottom: 0;
 }
 
