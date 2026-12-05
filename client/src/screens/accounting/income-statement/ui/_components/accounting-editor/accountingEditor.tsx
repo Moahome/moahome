@@ -33,6 +33,7 @@ value: AccountingExpense }
 value: AccountingRevenueItem };
 
 const ERROR_MESSAGES: Record<string, string> = {
+  SETTLEMENT_PERIOD_LOCKED: '마감된 월의 자료입니다. 정산 현황에서 마감을 해제한 뒤 변경해주세요.',
   ACCOUNTING_REVIEW_CONFLICT: '다른 확인 내역이 저장됐습니다. 최신 회계 자료를 다시 확인해주세요.',
   ACCOUNTING_SETTINGS_CONFLICT: '저장한 회계 시작 기준은 직접 덮어쓸 수 없습니다.',
   ACCOUNTING_SOURCE_NOT_FOUND: '삭제되었거나 현재 유효하지 않은 원천입니다. 최신 자료를 다시 확인해주세요.',

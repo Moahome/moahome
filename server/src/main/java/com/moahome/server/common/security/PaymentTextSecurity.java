@@ -80,6 +80,38 @@ public class PaymentTextSecurity {
 		}
 	}
 
+	/** 확정 자료 전체를 암호화하고 관리대상·월·버전을 인증 데이터에 묶어 다른 마감본으로 바꿔 끼우지 못하게 합니다. */
+	public String encryptSettlementReport(String scope, byte[] report) {
+		byte[] nonce = AesGcm.nonce();
+		try {
+			var encoder = Base64.getUrlEncoder().withoutPadding();
+			byte[] encrypted = AesGcm.encrypt(encryptionKeys.get(activeKeyId), nonce, settlementAad(scope, activeKeyId), report);
+			return "v1:" + activeKeyId + ":" + encoder.encodeToString(nonce) + ":" + encoder.encodeToString(encrypted);
+		} catch (GeneralSecurityException exception) {
+			throw new IllegalStateException("Settlement report protection failed");
+		}
+	}
+
+	/** 확정 당시 사용한 키와 자료 범위가 모두 일치해야 보고서를 복원합니다. */
+	public byte[] decryptSettlementReport(String scope, String encrypted) {
+		String[] parts = encrypted.split(":", 4);
+		if (parts.length != 4 || !"v1".equals(parts[0]) || !encryptionKeys.containsKey(parts[1]))
+			throw new IllegalStateException("Invalid encrypted settlement report");
+		try {
+			var decoder = Base64.getUrlDecoder();
+			byte[] nonce = decoder.decode(parts[2]);
+			if (nonce.length != 12)
+				throw new IllegalStateException("Invalid encrypted settlement report");
+			return AesGcm.decrypt(encryptionKeys.get(parts[1]), nonce, settlementAad(scope, parts[1]), decoder.decode(parts[3]));
+		} catch (GeneralSecurityException | IllegalArgumentException exception) {
+			throw new IllegalStateException("Settlement report decryption failed");
+		}
+	}
+
+	private byte[] settlementAad(String scope, String keyId) {
+		return ("moahome:settlement-report:v1:" + keyId + ":" + scope).getBytes(StandardCharsets.UTF_8);
+	}
+
 	/** 입금자명 매칭은 유니코드 정규화·공백 제거 후 HMAC으로 비교하며 원문은 로그에 남기지 않습니다. */
 	public String nameHash(String value) {
 		String normalized = Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("(?U)\\s+", "");

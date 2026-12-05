@@ -122,7 +122,10 @@ export async function getAccountLedger(query: AccountLedgerQuery): Promise<Accou
       invalid();
     if (source.kind === 'OPENING_CREDIT' && source.path !== '/billing/monthly/initial-correction')
       invalid();
+    // 환급은 목록 필터 없이 같은 은행 출금 ID의 상세를 직접 엽니다.
+    const bankDetail = source.kind === 'BANK' && source.path === `/banking/transactions/${source.id}`;
     if (['BANK', 'TRANSFER', 'EXTERNAL'].includes(source.kind)
+      && !bankDetail
       && !/^\/banking\/(transactions|balances)(\/[0-9a-f-]{36})?\?[a-zA-Z0-9=&-]+$/.test(source.path))
       invalid();
     if (['BANK', 'TRANSFER', 'RECEIVABLE', 'EXTERNAL'].includes(source.kind) && entry.group !== 'asset')

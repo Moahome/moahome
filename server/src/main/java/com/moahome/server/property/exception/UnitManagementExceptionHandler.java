@@ -50,7 +50,7 @@ public class UnitManagementExceptionHandler {
 	/** DB 유일성 충돌도 동일한 중복 안내로 반환하고 SQL·제약 이름은 노출하지 않습니다. */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ErrorResponse> duplicate(DataIntegrityViolationException exception) {
-		return error(HttpStatus.CONFLICT, "DUPLICATE_UNIT", "이미 등록된 호수입니다.");
+		return ErrorResponses.databaseConflict(exception, "DUPLICATE_UNIT", "이미 등록된 호수입니다.");
 	}
 
 	@ExceptionHandler(DataAccessException.class)

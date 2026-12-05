@@ -443,6 +443,9 @@ export async function mockSettlement(page: Page, state = {
       const month = url.searchParams.get('month') ?? '2026-10';
       requestedMonths.push(month);
       const data = createFixture();
+      const reportRevision = url.searchParams.get('reportRevision');
+      if (data.closing && reportRevision)
+        data.closing.reportRevision = Number(reportRevision);
       for (let index = 0; index < extraUnits; index++) {
         const unitId = settlementId(300 + index);
         data.payments.units.push({

@@ -134,6 +134,8 @@ export async function getBillingHistory(propertyId: string, signal?: AbortSignal
 export function getBillingError(error: unknown): string {
   if (!(error instanceof ApiError))
     return '관리비 정보를 처리하지 못했어요. 다시 시도해주세요.';
+  if (error.code === 'SETTLEMENT_PERIOD_LOCKED')
+    return error.message;
   if (error.code === 'BILLING_SETTINGS_CONFLICT')
     return '다른 변경이 반영되었거나 적용월이 바뀌었어요. 최신 설정을 다시 확인해주세요.';
   if (error.code === 'BILLING_SETTINGS_NOT_FOUND')

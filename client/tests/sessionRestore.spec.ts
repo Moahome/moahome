@@ -286,7 +286,12 @@ test('로그아웃은 진행 중인 Rotation이 완료된 뒤 실행되어 세�
 test('Refresh 타임아웃도 응답 유실로 처리해 추가 Rotation을 차단', async () => {
   const originalTimeout = AbortSignal.timeout;
   let refreshRequests = 0;
-  AbortSignal.timeout = () => originalTimeout(10);
+  let abortRequest = () => {};
+  AbortSignal.timeout = () => {
+    const timeout = new AbortController();
+    abortRequest = () => timeout.abort(new DOMException('응답 시간이 초과되었습니다.', 'TimeoutError'));
+    return timeout.signal;
+  };
   globalThis.fetch = async (input, options) => {
     if (new URL(String(input)).pathname.endsWith('/csrf')) return Response.json({
       csrfToken: 'test-csrf'
@@ -296,6 +301,8 @@ test('Refresh 타임아웃도 응답 유실로 처리해 추가 Rotation을 차�
       options!.signal!.addEventListener('abort', () => reject(options!.signal!.reason), {
         once: true
       });
+      // 재발급 요청이 도착한 뒤 응답 대기만 만료시켜 CSRF 조회 시간과 분리합니다.
+      abortRequest();
     });
   };
   try {

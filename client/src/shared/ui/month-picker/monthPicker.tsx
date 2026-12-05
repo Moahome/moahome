@@ -11,6 +11,7 @@ export function MonthPicker({
   latestMonth,
   rangeStart,
   onRangeChange,
+  variant = navigation ? 'text' : 'default',
   ...props
 }: {
   label: string;
@@ -31,7 +32,7 @@ export function MonthPicker({
     <CalendarPicker
       {...props}
       mode={'month'}
-      variant={navigation ? 'text' : props.variant}
+      variant={variant}
       value={rangeStart ?? props.value}
       rangeSelection={onRangeChange ? {
         end: props.value,
@@ -56,6 +57,7 @@ export function MonthPicker({
   return (
     <div
       className={styles.navigation}
+      data-calendar-variant={variant}
     >
       <Button
         variant={'ghost'}

@@ -25,8 +25,150 @@ import {
   settlementId,
   SETTLEMENT_PROPERTY
 } from './support/monthlySettlement';
+import type {
+  MonthlySettlementClosing,
+  SettlementActionRequest
+} from '../src/screens/accounting/settlement/api/monthlySettlementApiTypes';
 
 const BASE = `/manage/${SETTLEMENT_PROPERTY}/accounting/settlement`;
+
+test('관리소장은 같은 마감 요청을 재시도하고 사유를 남겨 해제한 뒤 확정본을 다시 볼 수 있다', async ({ page }) => {
+  let closing: MonthlySettlementClosing = {
+    revision: 0,
+    closed: false,
+    locked: false,
+    canManage: true,
+    canClose: true,
+    canReopen: false,
+    latestClosedMonth: null,
+    reportRevision: null,
+    checks: [],
+    history: []
+  };
+  const requests: SettlementActionRequest[] = [];
+  await mockSettlement(page, undefined, 0, () => ({
+    ...settlementFixture(),
+    closing: {
+      ...closing
+    }
+  }));
+  await page.route('http://localhost:8080/**/closing/monthly/*/actions', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const request = route.request().postDataJSON() as SettlementActionRequest;
+    requests.push(request);
+    const closed = request.action === 'CLOSE';
+    const revision = request.revision + 1;
+    if (closing.revision !== revision) {
+      closing = {
+        ...closing,
+        revision,
+        closed,
+        locked: closed,
+        canClose: !closed,
+        canReopen: closed,
+        reportRevision: closed ? revision : null,
+        latestClosedMonth: closed ? '2026-10' : null,
+        history: [{
+          revision,
+          action: request.action,
+          actorName: '관리소장',
+          actedAt: '2026-11-01T00:00:00Z',
+          reason: request.reason ?? null
+        }, ...closing.history]
+      };
+    }
+    if (requests.length === 1) return route.abort();
+    return route.fulfill({
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': 'http://localhost:3100',
+        'Access-Control-Allow-Credentials': 'true'
+      },
+      json: {
+        revision,
+        action: request.action
+      }
+    });
+  });
+
+  await page.goto(`${BASE}?month=2026-10`);
+  const status = page.getByRole('region', {
+    name: '월 마감 상태'
+  });
+  await expect(status).toContainText('미마감');
+  await expect(status).not.toContainText('가장 최근에 마감한 달부터');
+  await status.getByRole('button', {
+    name: '월 마감 도움말'
+  }).click();
+  await expect(page.getByRole('tooltip')).toContainText('가장 최근에 마감한 달부터 해제할 수 있어요.');
+  await page.keyboard.press('Escape');
+  const close = status.getByRole('button', {
+    name: '월 마감',
+    exact: true
+  });
+  const nextMonth = page.getByRole('group', {
+    name: '조회 월 이동'
+  }).getByRole('button', {
+    name: '다음 달',
+    exact: true
+  });
+  const picker = page.getByRole('button', {
+    name: '조회 월: 2026년 10월',
+    exact: true
+  });
+  await expect(picker).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(picker).toHaveCSS('color', 'rgb(15, 23, 42)');
+  const monthBox = (await nextMonth.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  expect(monthBox.y + monthBox.height).toBeLessThan(closeBox.y);
+  await close.click();
+  await page.getByRole('button', {
+    name: '마감 확정',
+    exact: true
+  }).click();
+  await page.getByRole('button', {
+    name: '처리 결과 다시 확인',
+    exact: true
+  }).click();
+  await expect(status).toContainText('마감 완료');
+  await expect(status).not.toContainText('관리소장');
+  expect(requests[1]).toEqual(requests[0]);
+  const closedDownload = await downloadExcel(page);
+  expect(closedDownload.suggestedFilename()).toBe('모아홈_월별정산_2026-10_확정본1.xlsx');
+
+  await status.getByRole('button', {
+    name: '마감 해제',
+    exact: true
+  }).click();
+  const reopen = page.getByRole('button', {
+    name: '마감 해제 확인',
+    exact: true
+  });
+  await expect(reopen).toBeDisabled();
+  await page.getByRole('textbox', {
+    name: '해제 사유'
+  }).fill('누락된 지출 정정');
+  await reopen.click();
+  await expect(status).toContainText('미마감');
+  expect(requests[2]).toMatchObject({
+    action: 'REOPEN',
+    revision: 1,
+    reason: '누락된 지출 정정'
+  });
+  await status.getByRole('button', {
+    name: '마감 이력'
+  }).click();
+  await expect(page.getByRole('dialog')).toContainText('누락된 지출 정정');
+  await page.getByRole('button', {
+    name: '확정본 보기'
+  }).click();
+  await expect(page).toHaveURL(/reportRevision=1/);
+  await expect(status).toContainText('확정 보고서');
+  await expect(status.getByRole('button', {
+    name: '월 마감',
+    exact: true
+  })).toHaveCount(0);
+});
 
 /** 파일 생성과 다운로드 시작을 확인한 뒤 미리보기를 닫아 모바일 화면 이탈에 따른 취소를 막습니다. */
 async function downloadExcel(page: Page) {
@@ -61,20 +203,44 @@ for (const width of [1440, 390]) {
     const requested = await mockSettlement(page);
     await page.goto(`${BASE}?month=2026-10`);
     await expect(page).toHaveTitle('정산 현황 | 모아홈');
-    await expect(page.getByRole('heading', {
+    const title = page.getByRole('heading', {
       name: '정산 현황',
+      exact: true,
+      level: 1
+    });
+    await expect(title).toBeVisible();
+    const header = page.locator('header').filter({
+      has: title
+    });
+    const downloadButton = header.getByRole('button', {
+      name: '다운로드',
       exact: true
-    })).toBeVisible();
+    });
+    const monthControl = header.getByRole('group', {
+      name: '조회 월 이동'
+    });
+    const titleBox = (await title.boundingBox())!;
+    const downloadBox = (await downloadButton.boundingBox())!;
+    const monthBox = (await monthControl.boundingBox())!;
+    const monthButton = monthControl.getByRole('button', {
+      name: '조회 월: 2026년 10월',
+      exact: true
+    });
+    const monthGap = monthBox.y - downloadBox.y - downloadBox.height;
+    expect(monthGap).toBeGreaterThanOrEqual(0);
+    expect(monthGap).toBeLessThanOrEqual(12);
     if (width < 768) {
-      const titleBox = await page.getByRole('heading', {
-        name: '정산 현황',
-        exact: true
-      }).boundingBox();
-      const monthBox = await page.getByRole('button', {
-        name: '조회 월: 2026년 10월',
-        exact: true
-      }).boundingBox();
-      expect(Math.abs(titleBox!.x - monthBox!.x)).toBeLessThanOrEqual(1);
+      const monthButtonBox = (await monthButton.boundingBox())!;
+      expect(downloadBox.x).toBeCloseTo(titleBox.x, 0);
+      expect(downloadBox.width).toBeCloseTo(titleBox.width, 0);
+      expect(monthBox.x + monthBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(monthButtonBox.x + monthButtonBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(monthButtonBox.width).toBeGreaterThan(200);
+      expect(monthButtonBox.height).toBeGreaterThanOrEqual(56);
+    } else {
+      expect(downloadBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+      expect(Math.abs(titleBox.y + titleBox.height / 2 - downloadBox.y - downloadBox.height / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs(monthBox.x + monthBox.width - downloadBox.x - downloadBox.width)).toBeLessThanOrEqual(1);
     }
     await expect(page.getByRole('article', {
       name: '통장 입금 47,000원',
@@ -235,10 +401,16 @@ for (const width of [1440, 390]) {
       exact: true
     }).last()).toHaveAttribute('href', `/manage/${SETTLEMENT_PROPERTY}/banking/monthly?month=2026-10`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole('button', {
-      name: '조회 월: 2026년 10월',
-      exact: true
-    }).click();
+    await monthButton.click();
+    if (width < 768) {
+      const calendar = page.getByRole('dialog', {
+        name: '조회 월',
+        exact: true
+      });
+      const calendarBox = (await calendar.boundingBox())!;
+      expect(calendarBox.x + calendarBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(calendarBox.width).toBeGreaterThan(280);
+    }
     await page.getByRole('button', {
       name: '2026년 9월',
       exact: true
@@ -248,6 +420,16 @@ for (const width of [1440, 390]) {
       name: '통장 입금 0원',
       exact: true
     })).toBeVisible();
+    await monthControl.getByRole('button', {
+      name: '다음 달',
+      exact: true
+    }).click();
+    await expect(page).toHaveURL(`${BASE}?month=2026-10&tab=collections`);
+    await monthControl.getByRole('button', {
+      name: '이전 달',
+      exact: true
+    }).click();
+    await expect(page).toHaveURL(`${BASE}?month=2026-09&tab=collections`);
     await page.reload();
     await expect(page.getByRole('button', {
       name: '조회 월: 2026년 9월',

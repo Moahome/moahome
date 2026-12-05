@@ -12,6 +12,8 @@ import jakarta.persistence.EntityManager;
 import com.moahome.server.systemadmin.service.SystemAdminService;
 import com.moahome.server.systemadmin.repo.SystemAdminRequestLock;
 import com.moahome.server.notice.repo.NoticeRepository;
+import com.moahome.server.closing.repo.MonthlySettlementEventRepository;
+import com.moahome.server.closing.service.MonthlySettlementClosingService;
 import com.moahome.server.notice.repo.ResidentNoticeRepository;
 import com.moahome.server.notice.repo.NoticeAssetRepository;
 import java.security.SecureRandom;
@@ -136,6 +138,12 @@ class OpenApiIntegrationTest {
 
 	@MockitoBean
 	private NoticeRepository noticeRepository;
+
+	@MockitoBean
+	private MonthlySettlementClosingService monthlySettlementClosing;
+
+	@MockitoBean
+	private MonthlySettlementEventRepository monthlySettlementEvents;
 
 	@MockitoBean
 	private ResidentNoticeRepository residentNoticeRepository;

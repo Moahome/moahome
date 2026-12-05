@@ -93,9 +93,14 @@ public class BillingGenerationService {
 	private boolean generate(UUID propertyId, YearMonth month, boolean initial) {
 		// 세대 변경·기본 설정 저장과 같은 관리대상 잠금을 사용해 대상과 적용 설정을 일관되게 읽습니다.
 		var property = properties.findForUnitUpdate(propertyId).orElse(null);
+		var current = BillingCalendar.currentMonth(clock);
 		if (property == null || property.getManagementStartedAt() == null
 		    || property.getStatus() != PropertyStatus.ACTIVE || month.isBefore(BillingCalendar.firstMonth(property))
-		    || month.isAfter(BillingCalendar.currentMonth(clock)))
+		    || month.isAfter(current))
+			return false;
+		// 자동 보충에서 잠긴 달에 누락 청구가 있어도 그 달은 건너뛰고 열린 달들의 부과를 계속합니다.
+		if (!initial && month.isBefore(current) && periods.latestClosedSettlement(propertyId)
+		    .filter(closed -> !month.atDay(1).isAfter(closed)).isPresent())
 			return false;
 		var existing = periods.findByPropertyIdAndBillingYearAndBillingMonth(propertyId, (short) month.getYear(),
 		    (short) month.getMonthValue());

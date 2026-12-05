@@ -1032,6 +1032,21 @@ class BillingPersistenceTest {
 	}
 
 	@Test
+	void schedulerSkipsMissingBillingInLockedMonthsAndContinuesWithOpenMonths() {
+		jdbc.update("delete from charge_items where property_id = ?", propertyId);
+		jdbc.update("delete from charges where property_id = ?", propertyId);
+		jdbc.update("delete from billing_periods where property_id = ?", propertyId);
+		jdbc.update("""
+		    insert into monthly_settlement_events(property_id, month, revision, action, request_id, actor_id,
+		        actor_name_encrypted, acted_at, report_encrypted) values (?, '2026-10-01', 1, 'CLOSE', ?, ?, 'cipher', now(), 'cipher')
+		    """, propertyId, UUID.randomUUID(), userId);
+		clock.set(Instant.parse("2026-11-30T15:00:00Z"));
+		new BillingScheduler(properties, generation, clock).runDueBilling();
+		assertThat(billing.history(userId, propertyId).periods()).extracting(period -> period.month())
+		    .containsExactly("2026-12", "2026-11");
+	}
+
+	@Test
 	void authorizationDetailScopeAndDatabaseForeignKeysRejectOtherProperties() {
 		UUID stranger = users.saveAndFlush(User.create("다른 관리자", null)).getId();
 		assertThatThrownBy(() -> billing.settings(stranger, propertyId)).isInstanceOf(AuthException.class);

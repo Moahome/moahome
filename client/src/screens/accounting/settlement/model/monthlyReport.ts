@@ -7,6 +7,15 @@ import {
 import type { MonthlySettlementSnapshot } from '../api/monthlySettlementApiTypes';
 import { getSettlementReport } from './monthlySettlement';
 
+/** 날짜 표현과 서버에서 확정한 상태를 구별하고 내려받는 확정본을 번호로 표시합니다. */
+export function getSettlementReportPeriod(data: MonthlySettlementSnapshot): string {
+  if (data.closing?.reportRevision)
+    return `마감 완료 · 확정본 ${data.closing.reportRevision}`;
+  const period = getReportPeriodLabel(data);
+
+  return period.endsWith('월 마감') ? '미마감' : period;
+}
+
 /** 템플릿의 일곱 영역을 같은 월 스냅샷으로 구성하고 실제 수납·청구 충당·통장 출금·동별 부담액을 분리합니다. */
 export function getMonthlyReportDocuments(data: MonthlySettlementSnapshot): ReportDefinition[] {
   const report = getSettlementReport(data);
@@ -50,9 +59,9 @@ export function getMonthlyReportDocuments(data: MonthlySettlementSnapshot): Repo
         value: data.month
       }, {
         label: '기간 상태',
-        value: getReportPeriodLabel(data)
+        value: getSettlementReportPeriod(data)
       }, {
-        label: '조회시각',
+        label: data.closing?.reportRevision ? '확정 자료 기준시각' : '조회시각',
         value: formatReportTimestamp(data.generatedAt)
       }],
       note: '실제 수납·청구 충당·부담 지출·외부 회수는 서로 다른 기준입니다. 통장 입출금 차액을 회계상 손익으로 보지 않습니다.'

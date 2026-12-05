@@ -5,49 +5,19 @@ import {
   ModalCloseButton,
   ClientModal
 } from '@/shared/ui/client-modal';
-
-import { BuildingFilter } from '@/entities/property';
-
 import { getBankAccountLabel } from '@/entities/banking';
-
-import { StateMessage } from '@/shared/ui/state-message';
-import {
-  formatInteger,
-  formatWon
-} from '@/shared/lib/format';
+import { formatWon } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/button';
-
 import { DataTable } from '@/shared/ui/data-table';
 import { FileDropzone } from '@/shared/ui/file-dropzone';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
-import {
-  Dropdown,
-  Input
-} from '@/shared/ui/form-controls';
 import { ListHeader } from '@/shared/ui/list-header';
-import { DateRangePicker } from '@/shared/ui/date-range-picker';
 import {
-  getQueryDateRange,
   getDateRangeQuery,
-  getMonthDateRange,
-  isDateInRange,
-  setDateRangeQuery,
-  type DateRange
+  getMonthDateRange
 } from '@/shared/lib/date-range';
-import {
-  getQueryMonthRange,
-  setMonthRangeQuery
-} from '@/shared/lib/month-range';
-import {
-  getMonthlyRangeRows,
-  getMonthlyRowKey
-} from '../../model/monthlyRange';
 import { Pagination } from '@/shared/ui/pagination';
-import { ServiceIcon } from '@/shared/ui/service-icon';
-import { SummaryCard } from '@/shared/ui/summary-card';
 import { Toast } from '@/shared/ui/toast';
 import {
-  usePathname,
   useRouter,
   useSearchParams
 } from 'next/navigation';
@@ -59,68 +29,17 @@ import {
   paymentError,
   previewBankFile
 } from '../../api/paymentApi';
-import {
-  filterMonthlyPreviewRows,
-  getPreviewBuildingName,
-  getPreviewBuildingOptions,
-  getPreviewSelectableUnits
-} from '../../model/paymentPreview';
-import type {
-  MonthlyCollectionFilters,
-  PreviewPayment
-} from '../../model/paymentPreviewTypes';
-import { MonthlyCollection } from '../_components/monthly-collection/monthlyCollection';
-import { PaymentBadge } from '../_components/payment-badge/paymentBadge';
+import type { PreviewPayment } from '../../model/paymentPreviewTypes';
 import { PaymentDetail } from '../_components/payment-detail/paymentDetail';
-import { getPaymentStatusLabel } from '../_components/payment-editor/paymentEditor';
 import { ManualPayment } from '../manual-payment/manualPayment';
 import { usePaymentWorkspace } from '../payment-workspace-provider/paymentWorkspaceProvider';
+import { MonthlyCollectionWorkspace } from './_components/monthly-collection-workspace/monthlyCollectionWorkspace';
+import { PaymentMatchingList } from './_components/payment-matching-list/paymentMatchingList';
+import { IMPORT_PAGE_SIZE } from './_constants/paymentWorkspace';
+import { usePaymentMatchingList } from './_hooks/usePaymentMatchingList';
 import styles from './paymentWorkspace.module.css';
 
-const PAYMENT_STATUS_TONES = {
-  PENDING: 'warning',
-  ON_HOLD: 'warning',
-  CONFIRMED: 'success',
-  CANCELED: 'neutral',
-  LINKED: 'success',
-  OPENING: 'neutral'
-} as const;
-const IMPORT_PAGE_SIZE = 10;
-
-const PAYMENT_TABS = [
-  {
-    id: 'PENDING',
-    label: '확인 필요'
-  },
-  {
-    id: 'ON_HOLD',
-    label: '보류'
-  },
-  {
-    id: 'CONFIRMED',
-    label: '처리 완료'
-  },
-  {
-    id: 'OTHER',
-    label: '기타 입금'
-  },
-  {
-    id: 'CANCELED',
-    label: '취소 이력'
-  }
-] as const;
-
-/** 기타 입금의 확정은 별도 탭에 표시하며 취소 이력은 두 종류 모두 보존합니다. */
-function matchesPaymentTab(payment: PreviewPayment, tab: string) {
-  if (tab === 'OTHER')
-    return payment.status === 'CONFIRMED' && payment.receiptType === 'OTHER';
-  if (tab === 'CONFIRMED')
-    return payment.status === 'CONFIRMED' && payment.receiptType !== 'OTHER';
-
-  return payment.status === tab;
-}
-
-/** 첨부 시안의 전체 너비 거래 표와 주요 행동을 기존 관리 화면의 공통 UI로 구성합니다. */
+/** 통장 관리와 입금 관리의 진입 경로에서 각 조회 화면을 조합합니다. */
 export function PaymentWorkspace({
   propertyId,
   view,
@@ -130,89 +49,53 @@ export function PaymentWorkspace({
   view: 'matching' | 'monthly';
   banking?: boolean;
 }) {
+  return (
+    <section
+      className={styles.page}
+      aria-labelledby={'payment-title'}
+    >
+      {view === 'monthly' ? (
+        <MonthlyCollectionWorkspace
+          propertyId={propertyId}
+          banking={banking}
+          headerClassName={styles['monthly-header']}
+        />
+      ) : (
+        <PaymentMatchingWorkspace
+          propertyId={propertyId}
+          banking={banking}
+        />
+      )}
+    </section>
+  );
+}
+
+/** 입금 목록, 상세, 수동 등록과 은행 파일 가져오기를 연결합니다. */
+function PaymentMatchingWorkspace({
+  propertyId,
+  banking
+}: {
+  propertyId: string;
+  banking: boolean;
+}) {
   const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const {
     ledger,
     update,
-    month: workspaceMonth,
-    setMonth: setWorkspaceMonth,
     busy
   } = usePaymentWorkspace();
-  // 이전 기간 주소도 종료 월의 수납 내역만 엽니다.
-  const selectedMonth = getQueryMonthRange(searchParams, workspaceMonth).endMonth;
-  const range = {
-    startMonth: selectedMonth,
-    endMonth: selectedMonth
-  };
-  const dateRange = getQueryDateRange(searchParams, ledger.asOf);
-
-  /** 수납 조회 월을 바꾸고 이전 세대 선택과 상세 지정을 해제합니다. */
-  function setMonthlyCollectionMonth(value: string) {
-    setMonthlySelection(null);
-    setSelection(null);
-    setPage(1);
-    setWorkspaceMonth(value);
-    const query = setMonthRangeQuery(new URLSearchParams(searchParams.toString()), {
-      startMonth: value,
-      endMonth: value
-    });
-    query.delete('unit');
-    query.delete('startDate');
-    query.delete('endDate');
-    router.replace(`${pathname}?${query}`, {
-      scroll: false
-    });
-  }
-
-  /** 실제 입금은 월별 집계와 구분해 시작일·종료일을 포함한 날짜 범위로 조회합니다. */
-  function setDateRange(value: DateRange) {
-    setSelection(null);
-    setPage(1);
-    setWorkspaceMonth(value.endDate.slice(0, 7));
-    const query = new URLSearchParams(searchParams.toString());
-    query.delete('startMonth');
-    query.delete('endMonth');
-    setDateRangeQuery(query, value);
-    router.replace(`${pathname}?${query}`, {
-      scroll: false
-    });
-  }
-
-  function setMonth(value: string) {
-    if (view === 'monthly')
-      setMonthlyCollectionMonth(value);
-    else
-      setDateRange(getMonthDateRange(value));
-  }
-
-  const [query, setQuery] = useState('');
-  const [monthlyFilters, setMonthlyFilters] = useState<MonthlyCollectionFilters>({
-    query: '',
-    building: '',
-    status: '전체'
-  });
-  const [monthlySelection, setMonthlySelection] = useState<{ scope: string;
-ids: string[] } | null>(null);
-  const monthlySelectionScope = JSON.stringify([propertyId, range, monthlyFilters]);
-  const monthlySelecting = monthlySelection?.scope === monthlySelectionScope;
-  // 취소·명단 갱신으로 조회 결과에서 빠진 세대는 선택 건수와 다운로드에서도 함께 제외합니다.
-  const monthlySelectedKeys = monthlySelecting
-    ? filterMonthlyPreviewRows(getMonthlyRangeRows(ledger, range), monthlyFilters)
-      .map(getMonthlyRowKey).filter((key) => monthlySelection.ids.includes(key))
-    : undefined;
-
-  /** 조회 범위가 바뀌면 이전 선택을 지워 다른 월·필터의 세대가 파일에 섞이지 않게 합니다. */
-  function updateMonthlyFilters(value: MonthlyCollectionFilters) {
-    setMonthlySelection(null);
-    setMonthlyFilters(value);
-  }
-
-  const [building, setBuilding] = useState('');
-  const [tab, setTab] = useState<PreviewPayment['status'] | 'OTHER'>('PENDING');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const list = usePaymentMatchingList(propertyId);
+  const {
+    selected,
+    tab,
+    setDateRange,
+    setSelection,
+    setTab,
+    setQuery,
+    setPage,
+    setBuilding
+  } = list;
   const [detailId, setDetailId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -226,8 +109,6 @@ ids: string[] } | null>(null);
   const [duplicateCount, setDuplicateCount] = useState(0);
   const [error, setError] = useState('');
   const [errorVersion, setErrorVersion] = useState(0);
-  const [selection, setSelection] = useState<{ scope: string;
-ids: string[] } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const excludedImports = new Set(excludedImportIds);
   const selectedImport = prepared.filter((payment) => !excludedImports.has(payment.id));
@@ -235,44 +116,10 @@ ids: string[] } | null>(null);
   const currentImportPage = Math.min(importPage, importPageCount);
   const visibleImport = prepared.slice((currentImportPage - 1) * IMPORT_PAGE_SIZE, currentImportPage * IMPORT_PAGE_SIZE);
   const selectedOnImportPage = visibleImport.filter((payment) => !excludedImports.has(payment.id));
-  const selectableUnits = getPreviewSelectableUnits(ledger);
-  const unitById = new Map(ledger.units.map((unit) => [unit.id, unit]));
-  const filtered = ledger.payments.filter((payment) => {
-    const unit = unitById.get(payment.unitId);
 
-    return payment.status !== 'LINKED' && isDateInRange(payment.date, dateRange)
-      && (payment.receiptType === 'OTHER' || !building || (unit && getPreviewBuildingName(unit) === building))
-      && `${payment.payer} ${unit?.label ?? ''} ${unit?.representativeName ?? ''} ${payment.amount} ${payment.memo ?? ''} ${payment.incomeCategory ?? ''} ${payment.incomeNote ?? ''}`.includes(query.trim());
-  });
-  // 후보가 없는 거래는 끝에 두고 실제 동·호수를 숫자 순서로 정렬합니다.
-  const matches = filtered.filter((payment) => matchesPaymentTab(payment, tab)).sort((left, right) => {
-    const leftUnit = unitById.get(left.unitId);
-    const rightUnit = unitById.get(right.unitId);
-    if (!leftUnit || !rightUnit)
-      return Number(Boolean(rightUnit)) - Number(Boolean(leftUnit)) || right.date.localeCompare(left.date);
-
-    return leftUnit.label.localeCompare(rightUnit.label, 'ko', {
-      numeric: true
-    }) || right.date.localeCompare(left.date);
-  });
-  // 수납 처리로 목록이 줄어들어도 현재 페이지를 유효 범위로 제한합니다.
-  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visible = matches.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const selectionScope = JSON.stringify([propertyId, dateRange, tab, query, building, pageSize, currentPage]);
-  const isSelecting = selection?.scope === selectionScope;
-  const selectedIds = isSelecting ? selection.ids : [];
-  const deletable = visible.filter((payment) => payment.status === 'PENDING' || payment.status === 'ON_HOLD');
-  const selected = deletable.filter((payment) => selectedIds.includes(payment.id));
-
-  /** 조회 조건·페이지를 벗어난 선택은 사용하지 않고 미확정 입금만 선택 삭제 대상으로 삼습니다. */
-  function toggleSelection(payment: PreviewPayment) {
-    if (payment.status !== 'PENDING' && payment.status !== 'ON_HOLD')
-      return;
-    setSelection({
-      scope: selectionScope,
-      ids: selectedIds.includes(payment.id) ? selectedIds.filter((id) => id !== payment.id) : [...selectedIds, payment.id]
-    });
+  /** 가져오기나 등록 후 실제 입금일이 속한 달로 목록을 이동합니다. */
+  function setMonth(value: string) {
+    setDateRange(getMonthDateRange(value));
   }
 
   function showError(message: string) {
@@ -306,12 +153,6 @@ ids: string[] } | null>(null);
   }
 
   const detail = ledger.payments.find((payment) => payment.id === detailId);
-  const confirmed = filtered.filter((payment) => payment.status === 'CONFIRMED' && payment.receiptType !== 'OTHER');
-  const total = confirmed.reduce((sum, payment) => sum + BigInt(payment.amount), BigInt(0));
-  const otherReceipts = filtered.filter((payment) => matchesPaymentTab(payment, 'OTHER'));
-  const otherTotal = otherReceipts.reduce((sum, payment) => sum + BigInt(payment.amount), BigInt(0));
-  const unallocated = confirmed.reduce((sum, payment) => sum + BigInt(payment.amount)
-    - payment.allocations.reduce((allocated, allocation) => allocated + BigInt(allocation.amount), BigInt(0)), BigInt(0));
 
   /** PC는 목록을 유지한 중앙 모달, 모바일은 기존 관리 화면과 같은 독립 상세 주소를 사용합니다. */
   function openPayment(id: string) {
@@ -385,18 +226,15 @@ ids: string[] } | null>(null);
   }
 
   return (
-    <section
-      className={styles.page}
-      aria-labelledby={'payment-title'}
-    >
+    <>
       <ListHeader
         className={styles.header}
         actionsClassName={styles['header-actions']}
-        menu={view === 'matching' ? (banking ? '통장 관리' : '입금 관리') : undefined}
-        title={view === 'matching' ? '입금 확인·매칭' : '월별 수납 현황'}
+        menu={banking ? '통장 관리' : '입금 관리'}
+        title={'입금 확인·매칭'}
         titleId={'payment-title'}
-        description={view === 'matching' ? '명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.' : undefined}
-        actions={view === 'matching' ? (
+        description={'명단과 일치하는 입금은 자동 확정하고 세대별로 누적합니다.'}
+        actions={(
           <>
             {ledger.payments.some((payment) => payment.source === 'BANK_IMPORT' && payment.status === 'PENDING' && payment.unitId) && (
               <Button
@@ -438,333 +276,19 @@ ids: string[] } | null>(null);
               통장 내역 가져오기
             </Button>
           </>
-        ) : undefined}
+        )}
       />
-      {view === 'matching' && (
-        <p
-          className={styles.notice}
-        >
-          {tab === 'OTHER' ? '세대 외 입금을 항목별로 관리합니다. 세대 관리비 납부액과 선입금에는 포함되지 않습니다.' : '명단의 이름·세대와 일치하는 입금은 자동 확정하며, 세대별 누적 입금액과 선입금을 관리합니다.'}
-        </p>
-      )}
-      {view === 'monthly' ? (
-        <MonthlyCollection
-          key={`${range.startMonth}:${range.endMonth}`}
-          filters={monthlyFilters}
-          onFiltersChange={updateMonthlyFilters}
-          selectedRowKeys={monthlySelectedKeys}
-          onSelectionChange={(ids) => setMonthlySelection({
-            scope: monthlySelectionScope,
-            ids
-          })}
-          onToggleSelection={() => setMonthlySelection(monthlySelecting ? null : {
-            scope: monthlySelectionScope,
-            ids: []
-          })}
-          propertyId={propertyId}
-          month={selectedMonth}
-          onMonthChange={setMonthlyCollectionMonth}
-          detailPath={banking ? `/manage/${propertyId}/banking/monthly` : undefined}
-        />
-      ) : (
-        <div
-          className={styles.workspace}
-        >
-          <div
-            className={styles['list-area']}
-          >
-            <div
-              className={styles.kpis}
-            >
-              <SummaryCard
-                density={'compact'}
-                label={'확인 필요'}
-                value={filtered.filter((payment) => payment.status === 'PENDING').length}
-                unit={'건'}
-                tone={'warning'}
-                icon={(
-                  <ServiceIcon
-                    name={'info'}
-                  />
-                )}
-              />
-              <SummaryCard
-                density={'compact'}
-                label={'보류'}
-                value={filtered.filter((payment) => payment.status === 'ON_HOLD').length}
-                unit={'건'}
-                tone={'warning'}
-                icon={(
-                  <ServiceIcon
-                    name={'clock'}
-                  />
-                )}
-              />
-              <SummaryCard
-                density={'compact'}
-                label={tab === 'OTHER' ? '기간 내 기타 입금 확정액' : '기간 내 수납 확정액'}
-                value={formatInteger(tab === 'OTHER' ? otherTotal : total)}
-                unit={'원'}
-                tone={'success'}
-                icon={(
-                  <ServiceIcon
-                    name={'coins'}
-                  />
-                )}
-              />
-              <SummaryCard
-                density={'compact'}
-                label={tab === 'OTHER' ? '기타 입금 건수' : '선입금 잔액'}
-                value={formatInteger(tab === 'OTHER' ? otherReceipts.length : unallocated)}
-                unit={tab === 'OTHER' ? '건' : '원'}
-                tone={'danger'}
-                icon={(
-                  <ServiceIcon
-                    name={'receipt'}
-                  />
-                )}
-              />
-            </div>
-            <section
-              className={styles.list}
-              aria-label={'입금 목록'}
-            >
-              <FilterTabs
-                label={'입금 처리 상태'}
-                items={PAYMENT_TABS.map((item) => ({
-                  value: item.id,
-                  label: item.label,
-                  count: filtered.filter((payment) => matchesPaymentTab(payment, item.id)).length
-                }))}
-                value={tab}
-                onChange={(value) => {
-                  setSelection(null);
-                  setTab(value);
-                  setPage(1);
-                }}
-              />
-              <div
-                className={styles.filters}
-              >
-                <DateRangePicker
-                  label={'조회 기간'}
-                  labelHidden
-                  value={dateRange}
-                  onChange={(value) => {
-                    setDateRange(value);
-                    setPage(1);
-                  }}
-                />
-                <Input
-                  aria-label={'입금 검색'}
-                  placeholder={'입금자명, 세대, 금액, 항목, 메모로 검색하세요'}
-                  leadingIcon={(
-                    <ServiceIcon
-                      name={'search'}
-                    />
-                  )}
-                  value={query}
-                  onChange={(event) => {
-                    setSelection(null);
-                    setQuery(event.target.value);
-                    setPage(1);
-                  }}
-                />
-                <BuildingFilter
-                  aria-label={'입금 세대 동 필터'}
-                  disabled={tab === 'OTHER'}
-                  value={building}
-                  buildings={getPreviewBuildingOptions(ledger)
-                  }
-                  onChange={(value) => {
-                    setSelection(null);
-                    setBuilding(value);
-                    setPage(1);
-                  }}
-                />
-                <Dropdown
-                  aria-label={'입금 표시 개수'}
-                  required
-                  value={String(pageSize)}
-                  options={[10, 20, 50].map((size) => ({
-                    value: String(size),
-                    label: `${size}개씩 보기`
-                  }))}
-                  onChange={(value) => {
-                    setSelection(null);
-                    setPageSize(Number(value));
-                    setPage(1);
-                  }}
-                />
-              </div>
-              <div
-                className={styles['edit-heading']}
-              >
-                <span>
-                  총
-                  {matches.length}
-                  건
-                </span>
-                <Button
-                  variant={'text'}
-                  size={'sm'}
-                  aria-pressed={isSelecting}
-                  disabled={busy || (!deletable.length && !isSelecting)}
-                  onClick={() => setSelection(isSelecting ? null : {
-                    scope: selectionScope,
-                    ids: []
-                  })}
-                >
-                  {isSelecting ? '완료' : '편집'}
-                </Button>
-              </div>
-              {isSelecting && (
-                <div
-                  className={styles['selection-bar']}
-                >
-                  <span
-                    role={'status'}
-                  >
-                    {selected.length}
-                    건 선택
-                  </span>
-                  <Button
-                    variant={'outline'}
-                    tone={'danger'}
-                    size={'sm'}
-                    disabled={busy || !selected.length}
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    선택 삭제
-                  </Button>
-                </div>
-              )}
-              <DataTable
-                label={'입금 거래'}
-                rows={visible}
-                getRowKey={(payment) => payment.id}
-                onRowClick={(payment) => isSelecting ? toggleSelection(payment) : openPayment(payment.id)}
-                minWidth={650}
-                emptyState={(
-                  <StateMessage
-                    variant={Boolean(query.trim() || building || tab !== 'PENDING' || dateRange.startDate !== `${ledger.asOf.slice(0, 7)}-01` || dateRange.endDate !== getMonthDateRange(ledger.asOf.slice(0, 7)).endDate) ? 'no-results' : 'empty-data'}
-                    layout={'inline'}
-                    title={'조건에 맞는 입금 거래가 없습니다.'}
-                  />
-                )}
-                columns={[
-                  ...(isSelecting ? [{
-                    key: 'selection',
-                    width: 48,
-                    header: (
-                      <input
-                        type={'checkbox'}
-                        aria-label={'현재 페이지 전체 선택'}
-                        checked={deletable.length > 0 && selected.length === deletable.length}
-                        ref={(element) => {
-                          if (element)
-                            element.indeterminate = selected.length > 0 && selected.length < deletable.length;
-                        }}
-                        onChange={(event) => setSelection({
-                          scope: selectionScope,
-                          ids: event.target.checked ? deletable.map((payment) => payment.id) : []
-                        })}
-                      />
-                    ),
-                    render: (payment: PreviewPayment) => (
-                      <input
-                        type={'checkbox'}
-                        aria-label={`${payment.date} ${payment.payer} ${formatWon(payment.amount)} 선택`}
-                        checked={selectedIds.includes(payment.id)}
-                        disabled={busy || !['PENDING', 'ON_HOLD'].includes(payment.status)}
-                        onChange={() => toggleSelection(payment)}
-                      />
-                    )
-                  }] : []),
-                  {
-                    key: 'date',
-                    header: '입금일',
-                    render: (payment) => payment.date.slice(5).replace('-', '.')
-                  },
-                  {
-                    key: 'payer',
-                    header: '입금자명 / 출처',
-                    rowHeader: true,
-                    render: (payment) => (
-                      <div
-                        className={styles.payer}
-                      >
-                        <strong>
-                          {payment.payer}
-                        </strong>
-                        <span>
-                          {payment.source === 'MANUAL' ? '수동' : '엑셀'}
-                        </span>
-                      </div>
-                    )
-                  },
-                  {
-                    key: 'amount',
-                    header: '입금액',
-                    align: 'right',
-                    render: (payment) => formatWon(payment.amount)
-                  },
-                  {
-                    key: 'unit',
-                    header: tab === 'OTHER' ? '입금 항목' : '세대 후보',
-                    render: (payment) => {
-                      if (payment.receiptType === 'OTHER')
-                        return payment.incomeCategory;
-                      const units = payment.status === 'PENDING' || payment.status === 'ON_HOLD' ? selectableUnits : ledger.units;
-                      const unit = units.find((item) => item.id === payment.unitId);
-
-                      return (
-                        <PaymentBadge
-                          tone={unit ? 'teal' : 'danger'}
-                        >
-                          {unit?.label ?? '후보 없음'}
-                        </PaymentBadge>
-                      );
-                    }
-                  },
-                  {
-                    key: 'status',
-                    header: '상태',
-                    render: (payment) => (
-                      <PaymentBadge
-                        tone={PAYMENT_STATUS_TONES[payment.status]}
-                      >
-                        {getPaymentStatusLabel(payment)}
-                      </PaymentBadge>
-                    )
-                  }
-                ]}
-              />
-              <div
-                className={styles.pagination}
-              >
-                <Pagination
-                  label={'입금 목록 페이지'}
-                  unit={'건'}
-                  total={matches.length}
-                  page={currentPage}
-                  pageCount={pageCount}
-                  pageSize={pageSize}
-                  onPageChange={(value) => {
-                    setSelection(null);
-                    setPage(value);
-                  }}
-                />
-              </div>
-              <p
-                className={styles.footer}
-              >
-                {isSelecting ? '삭제할 입금을 선택해주세요.' : '거래를 선택하면 상세에서 처리할 수 있습니다.'}
-              </p>
-            </section>
-          </div>
-        </div>
-      )}
+      <p
+        className={styles.notice}
+      >
+        {tab === 'OTHER' ? '세대 외 입금을 항목별로 관리합니다. 세대 관리비 납부액과 선입금에는 포함되지 않습니다.' : '명단의 이름·세대와 일치하는 입금은 자동 확정하며, 세대별 누적 입금액과 선입금을 관리합니다.'}
+      </p>
+      <PaymentMatchingList
+        list={list}
+        busy={busy}
+        onOpenPayment={openPayment}
+        onDelete={() => setDeleteOpen(true)}
+      />
       {detail && (
         <PaymentDetail
           key={detail.id}
@@ -1046,6 +570,6 @@ ids: string[] } | null>(null);
           onClose={() => setError('')}
         />
       )}
-    </section>
+    </>
   );
 }

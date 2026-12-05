@@ -4,29 +4,40 @@
   gap: 20px;
 
   .header {
-    align-items: flex-end;
-    margin-bottom: 4px;
+    margin-bottom: 0;
   }
 
   .header-actions {
-    flex-shrink: 0;
-  }
-
-  .header-controls {
     display: grid;
-    justify-items: end;
     gap: 8px;
+    justify-items: end;
   }
 
-  .header-buttons {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
+  @media (width >= 768px) {
+    .header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 24px;
 
-  .month-picker {
-    width: 190px;
-    min-width: 0;
+      > :first-child {
+        display: grid;
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        grid-template-rows: subgrid;
+        align-items: center;
+
+        > :not(:first-child) {
+          margin-top: 0;
+        }
+      }
+    }
+
+    .header-actions {
+      grid-column: 2;
+      grid-row: 2 / span 2;
+      grid-template-rows: subgrid;
+      align-items: center;
+    }
   }
 
 
@@ -167,16 +178,39 @@
   }
 
   @media (width <= 1100px) {
-    .header-actions { width: 100%; }
-    .header-controls { justify-items: start; }
     .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   @media (width <= 767px) {
-    .header { align-items: stretch; gap: 20px; }
-    .header-controls { width: 100%; justify-items: stretch; }
-    .header-buttons { flex-direction: column; align-items: stretch; }
-    .month-picker { width: 100%; }
+    .header { gap: 20px; }
+    .header-actions { justify-items: center; }
+    .header-actions > button { width: 100%; }
+
+    .month-control {
+      --calendar-popover-width: 328px;
+      --calendar-popover-align: center;
+      width: min(100%, 360px);
+
+      > [data-calendar-variant] {
+        width: 100%;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
+
+        > button[data-icon-only='true'] {
+          width: 44px;
+          min-height: 48px;
+        }
+      }
+
+      button[aria-haspopup='dialog'] {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) 18px;
+        min-height: 56px;
+        padding-inline: 12px;
+        font-size: 18px;
+        text-align: center;
+      }
+    }
+
     .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .checklist { padding: 18px 16px; }
     .checklist-count { display: none; }

@@ -232,6 +232,8 @@ export function bankingError(error: unknown): string {
   });
   if (!(error instanceof ApiError))
     return '통장 정보를 처리하지 못했어요. 다시 시도해주세요.';
+  if (error.code === 'SETTLEMENT_PERIOD_LOCKED')
+    return error.message;
   const messages: Record<string, string> = {
     EXPENSE_BANK_LINK_CONFLICT: '연결할 거래가 변경됐거나 이미 처리됐어요. 같은 통장·거래일·금액의 미확정 출금과 수동 지출을 다시 확인해주세요.',
     EXPENSE_DUPLICATE_REVIEW_REQUIRED: '같은 조건의 수동 지출이 있어요. 기존 지출에 연결하거나 서로 다른 지출인지 확인해주세요.',
