@@ -1,92 +1,17 @@
-.refund {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-  margin-top: 24px;
-}
+.refund { display: grid; gap: 16px; }
+.editor-card { min-width: 0; padding: 20px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 2px 5px color-mix(in srgb, var(--sub-text) 12%, transparent); }
+.processing { display: grid; gap: 14px; }
+.processing h3 { margin: 0; font-size: 19px; font-weight: 750; }
+.account { margin: 0; font-size: 14px; }
+.account > div { display: flex; justify-content: space-between; gap: 16px; }
+.account dt { color: var(--sub-text); }
+.account dd { margin: 0; font-size: 16px; font-weight: 750; }
+.footer { display: grid; gap: 12px; }
+.refund[data-saved='false'] .footer > button { width: 100%; min-height: 48px; }
+.refund[data-saved='true'] .footer > button { justify-self: end; }
+.error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--danger); font-size: 16px; line-height: 1.5; }
+.error svg { flex-shrink: 0; margin-top: 3px; }
 
-.editor-card {
-  min-width: 0;
-  padding: 20px 0 0;
-  border-top: 1px solid var(--border);
-  background: var(--card);
-}
-
-.processing {
-  display: grid;
-  gap: 14px;
-}
-
-.processing h3 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 750;
-}
-
-.account {
-  margin: 0;
-  font-size: 14px;
-}
-
-.account > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.account dt {
-  color: var(--sub-text);
-}
-
-.account dd {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 750;
-}
-
-.footer {
-  display: grid;
-  gap: 12px;
-}
-
-.refund[data-saved='false'] .footer > button {
-  width: 100%;
-  min-height: 48px;
-}
-
-.refund[data-saved='true'] .footer > button {
-  justify-self: end;
-}
-
-.error {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  color: var(--danger);
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-.error svg {
-  flex-shrink: 0;
-  margin-top: 3px;
-}
-
-.processing h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.processing h3 svg {
-  display: none;
-  color: var(--primary);
-}
-
-@media (min-width: 1024px) {
-  .processing h3 svg {
-    display: block;
-  }
-
-}
+.processing h3 { display: flex; align-items: center; gap: 8px; }
+.processing h3 svg { display: none; color: var(--primary); }
+@media (min-width: 1024px) { .processing h3 svg { display: block; } }

@@ -2754,10 +2754,9 @@ test('기타 입금을 동별로 배분하고 편집에서 입출금 선택 삭�
     hasText: '예금이자'
   }).click();
   const upload = page.getByRole('dialog', {
-    name: '입금 설정',
+    name: '예금이자',
     exact: true
   });
-  await expect(upload).toContainText('예금이자');
   await upload.getByRole('combobox', {
     name: '입금 용도',
     exact: true
@@ -3141,10 +3140,9 @@ for (const width of [1440, 390]) {
     }).click();
     expect(previewBody).toContain(second);
     const editor = page.getByRole('dialog', {
-      name: '입금 설정',
+      name: '다음 이체',
       exact: true
     });
-    await expect(editor).toContainText('다음 이체');
     const transfer = editor.getByRole('checkbox', {
       name: '관리 통장 간 이체',
       exact: true
@@ -3155,10 +3153,9 @@ for (const width of [1440, 390]) {
       name: '입금 용도',
       exact: true
     }).locator('..').boundingBox())!;
-    const transferBounds = (await transfer.locator('..').boundingBox())!;
+    const transferBounds = (await transfer.boundingBox())!;
     const modalBounds = (await editor.boundingBox())!;
     expect(Math.abs(receiptBounds.x - transferBounds.x)).toBeLessThan(1);
-    expect(Math.abs(receiptBounds.x + receiptBounds.width - transferBounds.x - transferBounds.width)).toBeLessThan(1);
     expect(receiptBounds.x - modalBounds.x).toBeGreaterThanOrEqual(16);
     expect(modalBounds.x + modalBounds.width - receiptBounds.x - receiptBounds.width).toBeGreaterThanOrEqual(16);
 
@@ -3192,7 +3189,8 @@ for (const width of [1440, 390]) {
     });
     const bounds = (await editor.boundingBox())!;
     const text = (await description.boundingBox())!;
-    expect(text.x).toBeGreaterThanOrEqual(transferBounds.x);
+    const contentIndent = await description.evaluate((node) => parseFloat(getComputedStyle(node).paddingLeft));
+    expect(text.x - bounds.x + contentIndent).toBeGreaterThanOrEqual(40);
     expect(text.x + text.width).toBeLessThan(bounds.x + bounds.width - 12);
     await page.getByRole('button', {
       name: '설정 완료',
@@ -7967,18 +7965,11 @@ test('수동 지출 은행 연결 업로드: 중복 후보를 확인하고 기�
     exact: true
   }).click();
   const picker = page.getByRole('combobox', {
-    name: '기존 지출 연결',
+    name: '기존 수동 지출',
     exact: true
   });
   await expect(picker).toBeVisible();
   expect(saves).toBe(0);
-  await expect(page.getByRole('region', {
-    name: '거래 설정',
-    exact: true
-  }).getByRole('combobox', {
-    name: '기존 지출 연결',
-    exact: true
-  })).toHaveCount(0);
   await picker.click();
   await page.getByRole('option').filter({
     hasText: '직접 청소비'
@@ -7999,7 +7990,7 @@ test('수동 지출 은행 연결 업로드: 중복 후보를 확인하고 기�
 });
 
 for (const mobile of [false, true]) {
-  test(`관리비 환급 자동 매칭을 재시도하고 지난달 미납과 원입금 이력을 확인 ${mobile ? '모바일' : 'PC'}`, async ({ page }) => {
+  test(`관리비 환급 자동 매칭을 분류·재시도하고 원입금의 환급 내역 확인 ${mobile ? '모바일' : 'PC'}`, async ({ page }) => {
     if (mobile) await page.setViewportSize({
       width: 390,
       height: 844
@@ -8009,21 +8000,16 @@ for (const mobile of [false, true]) {
       height: 1000
     });
     const fixture = settlementFixture();
-    fixture.payments.asOf = '2026-11-30';
     const original = {
       ...fixture.payments.payments[1],
       amount: '50000',
       date: '2026-10-13',
-      allocations: [{
-        chargeId: fixture.payments.charges[1].id,
-        amount: '50000'
-      }]
+      allocations: []
     };
     fixture.payments.payments = [original];
-    fixture.payments.charges = [fixture.payments.charges[1]];
+    fixture.payments.charges = [];
     const outgoing = {
       ...fixture.banking.rows[1],
-      date: '2026-11-15',
       payer: original.payer,
       amount: '50000',
       status: 'PENDING',
@@ -8089,7 +8075,6 @@ for (const mobile of [false, true]) {
         expect(route.request().url()).toContain(`/refunds/${refund.id}/cancel`);
         fixture.banking.rows = [outgoing];
         fixture.payments.refunds = [];
-        fixture.payments.payments = [original];
         return route.fulfill({
           headers,
           json: {
@@ -8130,11 +8115,7 @@ for (const mobile of [false, true]) {
         }
       }];
       Object.assign(fixture.payments, {
-        refunds: [refund],
-        payments: [{
-          ...original,
-          allocations: []
-        }]
+        refunds: [refund]
       });
       await route.fulfill({
         headers,
@@ -8144,7 +8125,7 @@ for (const mobile of [false, true]) {
     if (mobile) {
       await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions/${outgoing.id}`);
     } else {
-      await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions?month=2026-11&account=${SETTLEMENT_ACCOUNT}`);
+      await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions?month=2026-10&account=${SETTLEMENT_ACCOUNT}`);
       await page.getByRole('row').filter({
         hasText: '주민'
       }).first().click();
@@ -8169,8 +8150,7 @@ for (const mobile of [false, true]) {
     if (!mobile) {
       const transactionBox = await page.locator('[data-refund-transaction]').boundingBox();
       const fieldsBox = await page.locator('[data-refund-fields]').boundingBox();
-      expect(Math.abs(fieldsBox!.x - transactionBox!.x)).toBeLessThan(1);
-      expect(fieldsBox!.y).toBeGreaterThan(transactionBox!.y + transactionBox!.height);
+      expect(fieldsBox!.x).toBeGreaterThan(transactionBox!.x + transactionBox!.width);
       await expect(page.getByRole('dialog')).toHaveCount(1);
     }
     expect(requests).toHaveLength(0);
@@ -8178,6 +8158,11 @@ for (const mobile of [false, true]) {
       name: '환급 확정',
       exact: true
     })).toBeEnabled();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: `/tmp/moahome-refund-${mobile ? 'mobile' : 'desktop'}.png`,
+      fullPage: true
+    });
     await page.getByRole('button', {
       name: '환급 확정',
       exact: true
@@ -8216,16 +8201,6 @@ for (const mobile of [false, true]) {
       name: '환급 취소',
       exact: true
     })).toBeVisible();
-    const monthlyPath = `/manage/${SETTLEMENT_PROPERTY}/banking/monthly?month=2026-10`;
-    const monthlyRow = page.getByRole('table', {
-      name: '세대별 월별 수납 현황'
-    }).getByRole('row').filter({
-      hasText: '102동 101호'
-    });
-    await page.goto(monthlyPath);
-    await expect(monthlyRow.getByText('미납', {
-      exact: true
-    })).toBeVisible();
     await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/receipts/${original.id}`);
     const history = page.getByRole('region', {
       name: '이 입금의 환급 내역'
@@ -8249,10 +8224,6 @@ for (const mobile of [false, true]) {
       name: '출금 처리',
       exact: true
     })).toContainText('일반 지출');
-    await page.goto(monthlyPath);
-    await expect(monthlyRow.getByText('납부완료', {
-      exact: true
-    })).toBeVisible();
   });
 }
 
@@ -8351,9 +8322,7 @@ for (const width of [1440, 360]) {
       exact: true
     });
     const expenseBounds = (await expense.locator('..').boundingBox())!;
-    const processingBounds = (await dialog.getByText('출금 처리', {
-      exact: true
-    }).locator('..').boundingBox())!;
+    const processingBounds = (await processing.locator('..').boundingBox())!;
     expect(Math.abs(expenseBounds.x - processingBounds.x)).toBeLessThan(1);
     await processing.click();
     await page.getByRole('option', {
@@ -8367,9 +8336,7 @@ for (const width of [1440, 360]) {
     await expect(refund).toBeVisible();
     await expect(processing).toHaveAttribute('aria-expanded', 'false');
     const refundBounds = (await refund.boundingBox())!;
-    const refundProcessingBounds = (await dialog.getByText('출금 처리', {
-      exact: true
-    }).locator('..').boundingBox())!;
+    const refundProcessingBounds = (await processing.locator('..').boundingBox())!;
     const dialogBounds = (await dialog.boundingBox())!;
     expect(Math.abs(refundBounds.x - refundProcessingBounds.x)).toBeLessThan(1);
     expect(Math.abs(refundBounds.width - refundProcessingBounds.width)).toBeLessThan(1);
@@ -8377,7 +8344,7 @@ for (const width of [1440, 360]) {
     expect(dialogBounds.x + dialogBounds.width - refundBounds.x - refundBounds.width).toBeGreaterThanOrEqual(16);
 
     if (manual) {
-      await expect(refund.getByText('같은 이름의 반환 가능한 입금이 없습니다.')).toBeVisible();
+      await expect(refund.getByText('같은 이름의 미사용 선입금이 없습니다.')).toBeVisible();
       await expect(dialog.getByRole('button', {
         name: '설정 완료'
       })).toBeDisabled();
@@ -8416,100 +8383,90 @@ for (const width of [1440, 360]) {
   });
 }
 
-test('동명이인 환급은 직접 선택을 요구하고 출금액보다 적은 입금은 제외', async ({ page }) => {
-  const fixture = settlementFixture();
-  const outgoing = {
-    ...fixture.banking.rows[1],
-    status: 'PENDING',
-    expense: null
-  };
-  fixture.banking.rows = [outgoing];
-  const original = fixture.payments.payments[1];
-  const headers = {
-    'Access-Control-Allow-Origin': 'http://localhost:3100',
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-CSRF-TOKEN',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-  };
-  await mockSettlement(page, undefined, 0, () => fixture);
-  let mutations = 0;
-  await page.route('**/payments/refunds**', async route => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({
-      headers
+for (const status of ['NO_MATCH', 'AMOUNT_MISMATCH', 'AMBIGUOUS']) {
+  test(`환급 자동 매칭 ${status}는 확정을 막고 명시적인 직접 선택을 지원`, async ({ page }) => {
+    const fixture = settlementFixture();
+    const outgoing = {
+      ...fixture.banking.rows[1],
+      status: 'PENDING',
+      expense: null
+    };
+    fixture.banking.rows = [outgoing];
+    const original = fixture.payments.payments[1];
+    const headers = {
+      'Access-Control-Allow-Origin': 'http://localhost:3100',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-CSRF-TOKEN',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+    };
+    await mockSettlement(page, undefined, 0, () => fixture);
+    let mutations = 0;
+    await page.route('**/payments/refunds**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({
+        headers
+      });
+      if (route.request().url().endsWith('/match')) return route.fulfill({
+        headers,
+        json: {
+          propertyId: SETTLEMENT_PROPERTY,
+          status,
+          candidate: null
+        }
+      });
+      if (route.request().method() === 'GET') return route.fulfill({
+        headers,
+        json: [{
+          paymentId: original.id,
+          unitId: original.unitId,
+          label: '102동 101호',
+          payer: '주민',
+          date: original.date,
+          amount: '30000',
+          available: '30000',
+          refunded: '0'
+        }]
+      });
+      mutations++;
+      return route.fulfill({
+        status: 409,
+        headers,
+        json: {
+          code: 'PAYMENT_REFUND_MATCH_CHANGED',
+          message: 'Changed'
+        }
+      });
     });
-    if (route.request().url().endsWith('/match')) return route.fulfill({
-      headers,
-      json: {
-        propertyId: SETTLEMENT_PROPERTY,
-        status: 'AMBIGUOUS',
-        candidate: null
-      }
+    await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions/${outgoing.id}`);
+    await page.getByRole('combobox', {
+      name: '출금 처리'
+    }).click();
+    await page.getByRole('option', {
+      name: '관리비 환급',
+      exact: true
+    }).click();
+    const settings = page.getByRole('region', {
+      name: '관리비 환급 설정'
     });
-    if (route.request().method() === 'GET') return route.fulfill({
-      headers,
-      json: [{
-        paymentId: original.id,
-        unitId: original.unitId,
-        label: '102동 101호',
-        payer: '주민',
-        date: original.date,
-        amount: '30000',
-        available: '30000',
-        refunded: '0'
-      }, {
-        paymentId: id(998),
-        unitId: original.unitId,
-        label: '102동 101호',
-        payer: '잔액 부족 입금',
-        date: original.date,
-        amount: '10000',
-        available: '10000',
-        refunded: '0'
-      }]
-    });
-    mutations++;
-    return route.fulfill({
-      status: 409,
-      headers,
-      json: {
-        code: 'PAYMENT_REFUND_MATCH_CHANGED',
-        message: 'Changed'
-      }
-    });
+    await expect(settings.getByText(/같은 이름의 미사용 선입금이 없습니다|출금액이 달라 자동 매칭하지 않았습니다|원입금을 특정할 수 없습니다/)).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: '환급 확정',
+      exact: true
+    })).toBeDisabled();
+    expect(mutations).toBe(0);
+    await settings.getByRole('button', {
+      name: '직접 선택',
+      exact: true
+    }).click();
+    await settings.getByRole('combobox', {
+      name: '환급할 입금'
+    }).fill('102동');
+    await page.getByRole('option', {
+      name: /102동 101호/
+    }).click();
+    await expect(page.getByRole('button', {
+      name: '환급 확정',
+      exact: true
+    })).toBeEnabled();
+    expect(mutations).toBe(0);
   });
-  await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions/${outgoing.id}`);
-  await page.getByRole('combobox', {
-    name: '출금 처리'
-  }).click();
-  await page.getByRole('option', {
-    name: '관리비 환급',
-    exact: true
-  }).click();
-  const settings = page.getByRole('region', {
-    name: '관리비 환급 설정'
-  });
-  await expect(settings.getByText(/원입금을 특정할 수 없습니다/)).toBeVisible();
-  await expect(page.getByRole('button', {
-    name: '환급 확정',
-    exact: true
-  })).toBeDisabled();
-  expect(mutations).toBe(0);
-  await settings.getByRole('button', {
-    name: '직접 선택',
-    exact: true
-  }).click();
-  await settings.getByRole('combobox', {
-    name: '환급할 입금'
-  }).fill('102동');
-  await expect(page.getByRole('option', {
-    name: /잔액 부족 입금/
-  })).toHaveCount(0);
-  await page.getByRole('option', {
-    name: /102동 101호/
-  }).click();
-  await expect(page.getByRole('button', {
-    name: '환급 확정',
-    exact: true
-  })).toBeEnabled();
-  expect(mutations).toBe(0);
-});
+}

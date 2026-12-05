@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AMOUNT = /^[0-9]{1,15}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** 후보는 서버의 현재 반환 가능액만 사용하며 금액은 원 단위 문자열로 검증합니다. */
+/** 후보는 서버의 현재 미사용액만 사용하며 금액은 원 단위 문자열로 검증합니다. */
 export async function getRefundCandidates(propertyId: string, date: string, signal?: AbortSignal) {
   const result = await authenticatedAPI<RefundCandidate[]>({
     url: `/api/properties/${propertyId}/payments/refunds/candidates?date=${date}`,
@@ -90,8 +90,8 @@ export function refundError(error: unknown) {
   if (!(error instanceof ApiError))
     return '환급을 처리하지 못했어요. 선택을 유지하고 다시 시도해주세요.';
   const messages: Record<string, string> = {
-    PAYMENT_REFUND_EXCEEDS_AVAILABLE: '출금액이 이 입금의 반환 가능액을 초과했어요. 원입금과 환급 내역을 확인해주세요.',
-    PAYMENT_REFUND_MATCH_CHANGED: '이름·금액이 일치하는 입금이 변경됐어요. 자동 매칭 결과를 다시 확인해주세요.',
+    PAYMENT_REFUND_EXCEEDS_AVAILABLE: '이미 충당하거나 환급한 금액이 있어요. 반환 가능한 잔액을 다시 확인해주세요.',
+    PAYMENT_REFUND_MATCH_CHANGED: '이름·금액이 일치하는 선입금이 변경됐어요. 자동 매칭 결과를 다시 확인해주세요.',
     PAYMENT_REFUND_CONFLICT: '이미 분류한 출금이거나 반환할 수 없는 입금이에요. 최신 내역을 확인해주세요.',
     PAYMENT_REQUEST_CONFLICT: '같은 요청의 내용이 달라요. 최신 내역을 확인해주세요.',
     PAYMENT_CONFLICT: '입금이나 출금 상태가 변경됐어요. 최신 내역을 확인해주세요.',

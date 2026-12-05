@@ -4,7 +4,6 @@ import {
 } from '../../../constant/bankingOptions';
 import { Dropdown } from '@/shared/ui/form-controls';
 import { formatWon } from '@/shared/lib/format';
-import { ServiceIcon } from '@/shared/ui/service-icon';
 import type { BankingTransaction } from '../../../api/bankingApiTypes';
 import { getManualExpenseLinkCandidates } from '../../../model/manualExpenseLink';
 import styles from './manualExpenseLink.module.css';
@@ -16,8 +15,7 @@ export function ManualExpenseChoice({
   value,
   onChange,
   disabled,
-  importing = false,
-  aligned = false
+  importing = false
 }: {
   row: BankingTransaction;
   rows: readonly BankingTransaction[];
@@ -25,7 +23,6 @@ export function ManualExpenseChoice({
   onChange: (id: string) => void;
   disabled: boolean;
   importing?: boolean;
-  aligned?: boolean;
 }) {
   const candidates = getManualExpenseLinkCandidates(row, rows);
   if (!candidates.length && !value)
@@ -35,12 +32,10 @@ export function ManualExpenseChoice({
   return (
     <section
       className={styles.choice}
-      data-aligned={aligned}
       aria-label={'기존 지출 연결'}
     >
       <Dropdown
-        label={importing ? '기존 지출 연결' : row.sourceType === 'MANUAL' ? '연결할 은행 출금' : '기존 수동 지출'}
-        fieldClassName={styles['choice-field']}
+        label={row.sourceType === 'MANUAL' ? '연결할 은행 출금' : '기존 수동 지출'}
         value={value}
         placeholder={'처리 방법 선택'}
         disabled={disabled}
@@ -53,51 +48,14 @@ export function ManualExpenseChoice({
         ]}
         onChange={onChange}
       />
-      <p
-        className={styles.help}
-      >
-        <ServiceIcon
-          name={'info'}
-          size={18}
-        />
-        <span>
-          같은 통장·거래일·금액의 지출 기록이 있습니다.
-          <br />
-          동일한 거래인지 확인한 뒤 연결하면 한 번만 반영됩니다.
-        </span>
+      <p>
+        같은 통장·거래일·금액의 기록이 있어요. 같은 거래인지 확인한 뒤 연결하면 한 번만 반영합니다.
       </p>
       {selected?.expense && (
-        <div
-          className={styles['allocation-summary']}
-        >
-          <span>
-            동별 부담 금액
-          </span>
-          <div>
-            {selected.expense.allocations.length ? (
-              <ul>
-                {selected.expense.allocations.map((part, index) => (
-                  <li
-                    key={part.buildingId ?? index}
-                  >
-                    <span>
-                      {part.label}
-                      {' '}
-                    </span>
-                    <strong>
-                      {formatWon(part.amount)}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            ) : <p>
-              관리대상 전체 부담
-            </p>}
-            {selected.expense.note && <p>
-              {selected.expense.note}
-            </p>}
-          </div>
-        </div>
+        <p>
+          {selected.expense.allocations.map((part) => `${part.label} ${formatWon(part.amount)}`).join(' / ') || '관리대상 전체 부담'}
+          {selected.expense.note ? ` · ${selected.expense.note}` : ''}
+        </p>
       )}
       {value && value !== NEW_EXPENSE_CHOICE && !selected && (
         <p

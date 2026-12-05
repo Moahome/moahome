@@ -10,7 +10,6 @@ import {
   confirmPreviewPayment,
   confirmCumulativePreviewPayment,
   getCumulativePreviewBalance,
-  getReceiptRefundBalance,
   getPreviewChargeLabel,
   getPreviewDueDate,
   getMonthlyPreviewRows,
@@ -852,7 +851,7 @@ test('세대 입금 보고서는 월말·연도·유효 상태를 적용하고 �
   expect(ledger).toEqual(before);
 });
 
-test('선입금 환급은 원입금 합계를 보존하고 원입금 월의 선입금과 다음 달 충당 가능액에서 제외', () => {
+test('환급은 원입금 합계를 보존하며 반환일 이후 선입금과 다음 달 충당 가능액에서 제외', () => {
   const ledger = {
     asOf: '2026-11-30',
     accounts: [],
@@ -905,122 +904,12 @@ test('선입금 환급은 원입금 합계를 보존하고 원입금 월의 선�
       status: 'ACTIVE' as const
     }]
   };
-  expect(getMonthlyPreviewIncome(ledger, '2026-10').household).toBe(BigInt(100000));
-  expect(getMonthlyPreviewRows(ledger, '2026-10')[0]).toMatchObject({
-    status: '납부완료',
-    prepaid: BigInt(0)
-  });
+  expect(getMonthlyPreviewRows(ledger, '2026-10')[0].prepaid).toBe(BigInt(50000));
   expect(getMonthlyPreviewRows(ledger, '2026-11')[0].balance).toBe(BigInt(50000));
   expect(getMonthlyPreviewRows(ledger, '2026-11')[0].prepaid).toBe(BigInt(0));
   expect(getCumulativePreviewBalance(ledger, 'unit')).toMatchObject({
     received: BigInt(100000),
     refunded: BigInt(50000),
     balance: BigInt(50000)
-  });
-});
-
-test('다음 달에 5만원 완납 입금을 부분·전액 환급하면 지난달도 미납을 반영하고 취소하면 복구', () => {
-  const ledger = {
-    asOf: '2026-11-30',
-    accounts: [],
-    history: [],
-    units: [{
-      id: 'unit',
-      label: '103동 201호',
-      status: 'ACTIVE' as const
-    }],
-    charges: [
-      {
-        id: 'charge',
-        unitId: 'unit',
-        month: '2026-10',
-        amount: '50000',
-        status: 'ISSUED' as const
-      },
-      {
-        id: 'next-charge',
-        unitId: 'unit',
-        month: '2026-11',
-        amount: '50000',
-        status: 'ISSUED' as const
-      }
-    ],
-    payments: [{
-      id: 'payment',
-      unitId: 'unit',
-      accountId: 'account',
-      date: '2026-10-13',
-      payer: '주민',
-      amount: '50000',
-      status: 'CONFIRMED' as const,
-      source: 'BANK_IMPORT' as const,
-      reason: '',
-      allocations: [{
-        chargeId: 'charge',
-        amount: '50000'
-      }]
-    }]
-  };
-  const refund = {
-    id: 'refund',
-    paymentId: 'payment',
-    unitId: 'unit',
-    accountId: 'account',
-    buildingId: null,
-    bankTransactionId: 'outgoing',
-    date: '2026-11-15',
-    amount: '20000',
-    status: 'ACTIVE' as const
-  };
-  expect(getMonthlyPreviewRows(ledger, '2026-10')[0]).toMatchObject({
-    status: '납부완료',
-    applied: BigInt(50000),
-    balance: BigInt(0),
-    prepaid: BigInt(0)
-  });
-  expect(getReceiptRefundBalance(ledger, 'payment').available).toBe(BigInt(50000));
-  expect(getReceiptRefundBalance({
-    ...ledger,
-    refunds: [refund]
-  }, 'payment').available).toBe(BigInt(30000));
-  expect(getMonthlyPreviewRows({
-    ...ledger,
-    refunds: [refund]
-  }, '2026-10')[0]).toMatchObject({
-    status: '일부납부',
-    applied: BigInt(30000),
-    balance: BigInt(20000),
-    prepaid: BigInt(0)
-  });
-  const fullyRefunded = {
-    ...ledger,
-    refunds: [{
-      ...refund,
-      amount: '50000'
-    }]
-  };
-  expect(getMonthlyPreviewRows(fullyRefunded, '2026-10')[0]).toMatchObject({
-    status: '미납',
-    applied: BigInt(0),
-    balance: BigInt(50000),
-    prepaid: BigInt(0)
-  });
-  expect(getMonthlyPreviewRows(fullyRefunded, '2026-11')[0]).toMatchObject({
-    status: '미납',
-    carry: BigInt(50000),
-    applied: BigInt(0),
-    balance: BigInt(100000)
-  });
-  expect(getMonthlyPreviewIncome(fullyRefunded, '2026-10').household).toBe(BigInt(50000));
-  expect(getMonthlyPreviewRows({
-    ...ledger,
-    refunds: [{
-      ...refund,
-      status: 'CANCELED'
-    }]
-  }, '2026-10')[0]).toMatchObject({
-    status: '납부완료',
-    applied: BigInt(50000),
-    balance: BigInt(0)
   });
 });

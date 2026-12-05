@@ -18,7 +18,6 @@ import { useBankingWorkspace } from '../../_hooks/useBankingWorkspace';
 
 import { formatWon } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/button';
-import { ServiceIcon } from '@/shared/ui/service-icon';
 
 import { Dropdown } from '@/shared/ui/form-controls';
 import { calculateExpenseAllocation } from '../../../../model/expenseAllocation';
@@ -28,7 +27,7 @@ import { ManualExpenseChoice } from '../../../_components/manual-expense-link/ma
 import { getManualExpenseLinkCandidates } from '../../../../model/manualExpenseLink';
 type Props = ReturnType<typeof useBankingWorkspace>['importSettings'];
 
-/** 원본 거래와 처리 입력을 한 영역에 모으고 기존 수동 지출 연결은 별도로 표시합니다. */
+/** BankingWorkspace 화면의 ImportSettings 표시 영역을 독립적으로 구성합니다. */
 export function BankingImportSettings({
   manualExpenseLinks,
   setManualExpenseLinks,
@@ -89,10 +88,13 @@ export function BankingImportSettings({
         className={styles['editor-header']}
       >
         <div>
+          <p>
+            {row.direction === 'EXPENSE' ? '지출 설정' : '입금 설정'}
+          </p>
           <h2
             id={'banking-editor-title'}
           >
-            {row.direction === 'EXPENSE' ? '지출 설정' : '입금 설정'}
+            {row.payer}
           </h2>
         </div>
         <ModalCloseButton
@@ -104,126 +106,104 @@ export function BankingImportSettings({
       <div
         className={styles['editor-body']}
       >
-        <section
-          className={styles['transaction-settings']}
-          aria-label={'거래 설정'}
+        <div
+          className={styles['original-info']}
         >
-          <div
-            className={styles['original-info']}
-          >
-            <div>
-              <strong
-                className={styles['transaction-name']}
-              >
-                {row.payer}
-              </strong>
-              <p>
-                <span>
-                  {row.date}
-                  {row.time ? ` ${row.time}` : ''}
-                </span>
-                <span>
-                  {getBankAccountLabel(data.accounts?.find((account) => account.id === row.accountId))}
-                </span>
-              </p>
-            </div>
-            <div
-              className={styles['transaction-amount']}
-            >
-              <span>
-                {row.direction === 'INCOME' ? '입금 금액' : '출금 금액'}
-              </span>
-              <strong>
-                {formatWon(row.amount)}
-              </strong>
-            </div>
-          </div>
-          {/* 다른 등록 통장이 있을 때만 내부 이체 분류를 선택할 수 있게 합니다. */}
-          {canTransfer(row) && (
-          <div
-            className={styles['transfer-settings']}
-            data-active={transferRows.includes(row.id)}
-          >
-            <label
-              className={styles['transfer-choice']}
-            >
-              <span
-                className={styles['transfer-icon']}
-                aria-hidden={'true'}
-              >
-                <ServiceIcon
-                  name={'arrow'}
-                  size={22}
-                />
-              </span>
-              <span>
-                <strong>
-                  관리 통장 간 이체
-                </strong>
-                <small
-                  id={'transfer-setting-help'}
-                >
-                  {row.direction === 'INCOME'
-                    ? '모아홈에 등록한 다른 관리 통장에서 들어온 돈일 때만 선택하세요.'
-                    : '모아홈에 등록한 다른 관리 통장으로 보낸 돈일 때만 선택하세요.'}
-                </small>
-              </span>
-              <input
-                type={'checkbox'}
-                checked={transferRows.includes(row.id)}
-                aria-label={'관리 통장 간 이체'}
-                aria-describedby={'transfer-setting-help'}
-                disabled={busy || Boolean(row.transferId)}
-                onChange={(event) => setTransferRows((current) => event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id))}
-              />
-            </label>
-          </div>
-          )}
-          {transferRows.includes(row.id) && (
-          <div
-            className={styles['receipt-editor']}
-          >
-            <Dropdown
-              label={row.direction === 'INCOME' ? '출금 통장' : '입금 통장'}
-              value={transferAccounts[row.id] ?? ''}
-              disabled={busy || Boolean(row.transferId)}
-              options={accounts.filter((account) => account.id !== row.accountId && (account.status === 'ACTIVE' || account.id === row.transferAccountId)).map((account) => ({
-                value: account.id,
-                label: getBankAccountLabel(account)
-              }))}
-              onChange={(value) => setTransferAccounts((current) => ({
-                ...current,
-                [row.id]: value
-              }))}
-            />
+          <div>
+            <span>
+              {row.date}
+              {' '}
+              {row.time}
+            </span>
             <p>
-              {transferDescription}
+              <b>
+                {row.direction === 'INCOME' ? '입금' : '출금'}
+              </b>
+              <span>
+                {getBankAccountLabel(data.accounts?.find((account) => account.id === row.accountId))}
+              </span>
             </p>
-            {buildings.length > 0 && (
-            <TransferAllocation
-              key={row.id}
-              propertyId={propertyId}
-              outgoingAccountId={row.direction === 'EXPENSE' ? row.accountId : transferAccounts[row.id] ?? ''}
-              date={row.date}
-              total={row.amount}
-              buildings={buildings}
-              value={transferAllocations[row.id] ?? []}
-              onChange={(value) => setTransferAllocations((current) => ({
-                ...current,
-                [row.id]: value
-              }))}
-              disabled={busy || Boolean(row.transferAllocations?.length)}
-            />
-            )}
           </div>
+          <strong>
+            {formatWon(row.amount)}
+          </strong>
+        </div>
+        {/* 다른 등록 통장이 있을 때만 내부 이체 분류를 선택할 수 있게 합니다. */}
+        {canTransfer(row) && (
+        <div
+          className={styles['transfer-settings']}
+          data-active={transferRows.includes(row.id)}
+        >
+          <label
+            className={styles['transfer-choice']}
+          >
+            <input
+              type={'checkbox'}
+              checked={transferRows.includes(row.id)}
+              aria-label={'관리 통장 간 이체'}
+              aria-describedby={'transfer-setting-help'}
+              disabled={busy || Boolean(row.transferId)}
+              onChange={(event) => setTransferRows((current) => event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id))}
+            />
+            <span>
+              <strong>
+                관리 통장 간 이체
+              </strong>
+              <small
+                id={'transfer-setting-help'}
+              >
+                {row.direction === 'INCOME'
+                  ? '모아홈에 등록한 다른 관리 통장에서 들어온 돈일 때만 선택하세요.'
+                  : '모아홈에 등록한 다른 관리 통장으로 보낸 돈일 때만 선택하세요.'}
+              </small>
+            </span>
+          </label>
+        </div>
+        )}
+        {transferRows.includes(row.id) && (
+        <div
+          className={styles['receipt-editor']}
+        >
+          <Dropdown
+            label={row.direction === 'INCOME' ? '출금 통장' : '입금 통장'}
+            value={transferAccounts[row.id] ?? ''}
+            disabled={busy || Boolean(row.transferId)}
+            options={accounts.filter((account) => account.id !== row.accountId && (account.status === 'ACTIVE' || account.id === row.transferAccountId)).map((account) => ({
+              value: account.id,
+              label: getBankAccountLabel(account)
+            }))}
+            onChange={(value) => setTransferAccounts((current) => ({
+              ...current,
+              [row.id]: value
+            }))}
+          />
+          <p>
+            {transferDescription}
+          </p>
+          {buildings.length > 0 && (
+          <TransferAllocation
+            key={row.id}
+            propertyId={propertyId}
+            outgoingAccountId={row.direction === 'EXPENSE' ? row.accountId : transferAccounts[row.id] ?? ''}
+            date={row.date}
+            total={row.amount}
+            buildings={buildings}
+            value={transferAllocations[row.id] ?? []}
+            onChange={(value) => setTransferAllocations((current) => ({
+              ...current,
+              [row.id]: value
+            }))}
+            disabled={busy || Boolean(row.transferAllocations?.length)}
+          />
           )}
-          {!transferRows.includes(row.id) && row.direction === 'EXPENSE' && (
+        </div>
+        )}
+        {!transferRows.includes(row.id) && row.direction === 'EXPENSE' && (
           <div
             className={styles['outgoing-settings']}
           >
             <Dropdown
               label={'출금 처리'}
-              fieldClassName={styles['processing-field']}
               value={refund ? 'REFUND' : 'EXPENSE'}
               disabled={busy}
               options={[{
@@ -262,32 +242,25 @@ export function BankingImportSettings({
                   refundRequestId: value?.requestId ?? null
                 })}
               />
-            ) : null}
-          </div>
-          )}
-          {!transferRows.includes(row.id) && !(refund && row.direction === 'EXPENSE') && (!linkedExpenseId || linkedExpenseId === NEW_EXPENSE_CHOICE) && <BankingDraftEditor
-            row={row}
-            {...editor}
-                                                                                                                                                         />}
-        </section>
-        {!transferRows.includes(row.id) && row.direction === 'EXPENSE' && !refund && (
-          <div
-            className={styles['manual-expense-choice']}
-          >
-            <ManualExpenseChoice
-              row={row}
-              rows={data.rows}
-              value={linkedExpenseId ?? ''}
-              disabled={busy}
-              importing
-              aligned
-              onChange={(value) => setManualExpenseLinks((current) => ({
-                ...current,
-                [row.id]: value
-              }))}
-            />
+            ) : (
+              <ManualExpenseChoice
+                row={row}
+                rows={data.rows}
+                value={linkedExpenseId ?? ''}
+                disabled={busy}
+                importing
+                onChange={(value) => setManualExpenseLinks((current) => ({
+                  ...current,
+                  [row.id]: value
+                }))}
+              />
+            )}
           </div>
         )}
+        {!transferRows.includes(row.id) && !(refund && row.direction === 'EXPENSE') && (!linkedExpenseId || linkedExpenseId === NEW_EXPENSE_CHOICE) && <BankingDraftEditor
+          row={row}
+          {...editor}
+                                                                                                                                                       />}
       </div>
       <footer
         className={styles['editor-actions']}
@@ -316,11 +289,10 @@ function BankingDraftEditor({
 }: Props['editor'] & {row: BankingTransaction}) {
   return (
     <div
-      className={styles['receipt-editor']}
+      className={row.direction === 'INCOME' || !buildings.length ? styles['receipt-editor'] : undefined}
     >
       <BankImportEditor
         direction={row.direction}
-        compact
         expenseAccounts={data.expenseAccounts}
         amount={row.amount}
         suggestedUnitId={row.unitId}
