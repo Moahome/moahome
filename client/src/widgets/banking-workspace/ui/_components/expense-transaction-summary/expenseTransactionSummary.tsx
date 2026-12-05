@@ -1,6 +1,5 @@
 import { formatWon } from '@/shared/lib/format';
 import { ServiceIcon } from '@/shared/ui/service-icon';
-import { getExpenseAccountLabel } from '@/entities/banking';
 import type { BankingTransaction } from '../../../api/bankingApiTypes';
 import styles from './expenseTransactionSummary.module.css';
 
@@ -59,19 +58,6 @@ export function ExpenseTransactionSummary({
           {row.time ? ` ${row.time}` : ''}
         </dd>
       </div>
-      <div>
-        <dt>
-          기존 계정과목
-        </dt>
-        <dd>
-          {getExpenseAccountLabel(row.expense)}
-        </dd>
-      </div>
     </dl>
-    {row.expense?.refundPaymentId && <p
-      className={styles.confirmed}
-                                     >
-      환급 확정 완료
-    </p>}
   </section>;
 }

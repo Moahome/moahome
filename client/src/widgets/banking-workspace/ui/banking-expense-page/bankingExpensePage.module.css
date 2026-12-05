@@ -3,6 +3,18 @@
   max-width: 880px;
   min-width: 0;
   margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+
+  .page-header {
+    margin-bottom: 0;
+    padding: 24px 24px 0;
+  }
+
+  .body {
+    padding: 24px;
+  }
 }
 
 .body {
@@ -94,6 +106,10 @@
     &[data-kind='date'] dd {
       font-size: 15px;
       line-height: 1.6;
+    }
+
+    &[data-kind='recipient'] dd {
+      word-break: keep-all;
     }
 
     &[data-kind='account'] dd {
@@ -279,6 +295,23 @@
 }
 
 @media (max-width: 767px) {
+  .page {
+    .page-header {
+      padding: 0;
+    }
+
+    .body {
+      padding: 20px;
+      gap: 20px;
+    }
+
+    .expense-header {
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
   .body {
     padding: 0;
     gap: 24px;
@@ -287,6 +320,10 @@
   .transaction-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+
+    &[data-refund='true'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
 
     > div {
       padding: 16px 12px;
@@ -298,19 +335,19 @@
       &[data-kind='amount'] dd {
         font-size: 22px;
       }
+    }
 
-      &[data-kind='date'] {
-        display: flex;
-        grid-column: 1 / -1;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px 16px;
+    &:not([data-refund='true']) > [data-kind='date'] {
+      display: flex;
+      grid-column: 1 / -1;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px 16px;
 
-        dd {
-          margin: 0;
-          font-size: 13px;
-        }
+      dd {
+        margin: 0;
+        font-size: 13px;
       }
     }
 
@@ -371,7 +408,7 @@
 }
 
 @media (max-width: 359px) {
-  .transaction-cards {
+  .transaction-cards:not([data-refund='true']) {
     grid-template-columns: minmax(0, 1fr);
 
     > div {

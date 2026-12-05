@@ -93,6 +93,10 @@
   min-width: 0;
   padding: 18px 0;
   border-top: 1px solid var(--border);
+
+  &:first-child {
+    border-top: 0;
+  }
 }
 
 .section-title {

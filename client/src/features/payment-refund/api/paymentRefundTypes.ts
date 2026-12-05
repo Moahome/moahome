@@ -38,3 +38,18 @@ export interface SavedRefund {
   amount: string;
   status: 'ACTIVE' | 'CANCELED';
 }
+
+export interface RefundReceiptLedger {
+  propertyId: string;
+  payments: {
+    id: string;
+    status: string;
+    receiptType?: string;
+    unitId: string;
+    payer: string;
+  }[];
+  units: {
+    id: string;
+    label: string;
+  }[];
+}

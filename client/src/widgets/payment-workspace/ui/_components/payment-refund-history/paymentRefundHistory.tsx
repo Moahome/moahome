@@ -1,20 +1,21 @@
-import Link from 'next/link';
 import { formatWon } from '@/shared/lib/format';
 import { getReceiptRefundBalance } from '../../../model/paymentPreview';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
 import styles from './paymentRefundHistory.module.css';
 
-/** 운영 중 원입금에서 반환 가능액과 실제 연결 출금을 왕복 확인할 수 있게 표시합니다. */
+/** 실제 환급이 있는 입금에만 환급 합계와 남은 반환 가능액을 표시합니다. */
 export function PaymentRefundHistory({
   paymentId
 }: { paymentId: string }) {
   const {
-    ledger, propertyId
+    ledger
   } = usePaymentWorkspace();
   const payment = ledger.payments.find((p) => p.id === paymentId);
   if (!payment || payment.status !== 'CONFIRMED' || payment.receiptType === 'OTHER')
     return null;
   const balance = getReceiptRefundBalance(ledger, paymentId);
+  if (balance.returned <= BigInt(0))
+    return null;
 
   return <section
     className={styles.history}
@@ -41,31 +42,5 @@ export function PaymentRefundHistory({
         </dd>
       </div>
     </dl>
-    {balance.refunds.length > 0 && <ul>
-      {balance.refunds.map((refund) => <li
-        key={refund.id}
-                                       >
-        <Link
-          href={`/manage/${propertyId}/banking/transactions/${refund.bankTransactionId}`}
-        >
-          {refund.date}
-          {' '}
-          ·
-          {formatWon(refund.amount)}
-          {' '}
-          환급 출금
-        </Link>
-      </li>)}
-    </ul>}
-    {balance.available > BigInt(0) && <>
-      <p>
-        입금액을 돌려보냈다면 은행 출금을 업로드하고 ‘관리비 환급’으로 이 입금에 연결하세요.
-      </p>
-      <Link
-        href={`/manage/${propertyId}/banking/upload`}
-      >
-        환급 출금 등록
-      </Link>
-    </>}
   </section>;
 }

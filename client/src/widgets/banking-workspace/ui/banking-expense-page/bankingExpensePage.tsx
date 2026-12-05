@@ -52,6 +52,7 @@ import { BankRefund } from '../_components/bank-refund/bankRefund';
 import { ManualExpenseLink } from '../_components/manual-expense-link/manualExpenseLink';
 import { getManualExpenseLinkCandidates } from '../../model/manualExpenseLink';
 import { ExpenseAccountReview } from './_components/expense-account-review/expenseAccountReview';
+import { useBankRefundOwner } from './_hooks/useBankRefundOwner';
 import styles from './bankingExpensePage.module.css';
 
 /** PC 모달과 모바일 상세에서 같은 원본·확정 지출을 조회하고 저장 중에는 닫기를 막습니다. */
@@ -89,20 +90,25 @@ export function BankingExpensePage({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingAccount, setEditingAccount] = useState(false);
+  const row = workspace.data?.rows.find((item) => (item.id === transactionId || item.expense?.id === transactionId) && item.direction === 'EXPENSE');
+  const savedRefundId = row?.expense?.refundPaymentId ? row.expense.id : undefined;
+  const refundOwner = useBankRefundOwner(propertyId, row?.expense);
 
   function present(content: ReactNode, refundMode = false) {
+    const description = workspace.data?.buildings.length ? '거래 내용과 각 동의 지출액을 확인합니다.' : '거래 내용과 지출액을 확인합니다.';
     if (presentation === 'page')
       return (
         <section
           className={styles.page}
           data-refund={refundMode}
+          aria-labelledby={'expense-title'}
         >
           <ListHeader
             className={styles['page-header']}
             menu={'통장 관리'}
             title={'지출 상세'}
             titleId={'expense-title'}
-            description={workspace.data?.buildings.length ? '거래 내용과 각 동의 지출액을 확인합니다.' : '거래 내용과 지출액을 확인합니다.'}
+            description={savedRefundId ? undefined : description}
           />
           <div
             className={styles.body}
@@ -185,7 +191,6 @@ export function BankingExpensePage({
         onClose={onClose}
       />
     );
-  const row = workspace.data.rows.find((item) => (item.id === transactionId || item.expense?.id === transactionId) && item.direction === 'EXPENSE');
   if (!row)
     return present(
       <section>
@@ -198,7 +203,6 @@ export function BankingExpensePage({
       </section>
     );
   const draft = edited ?? createExpenseDraft(row, workspace.data);
-  const savedRefundId = row.expense?.refundPaymentId ? row.expense.id : undefined;
   // 환급 입력 중에만 원입금 선택 화면을 열고 확정된 거래는 일반 지출 상세에서 확인합니다.
   const editingRefund = refundSelected && !row.expense;
   const refundView = editingRefund || Boolean(savedRefundId);
@@ -246,10 +250,10 @@ export function BankingExpensePage({
   const accountAction = row.expense?.accountCode ? '과목 변경' : '과목 지정';
   const originalDetails = [
     {
-      label: '계정과목',
-      icon: 'expense',
-      value: getExpenseAccountLabel(row.expense),
-      kind: 'account'
+      label: savedRefundId ? '환급 대상' : '계정과목',
+      icon: savedRefundId ? 'building' : 'expense',
+      value: savedRefundId ? refundOwner : getExpenseAccountLabel(row.expense),
+      kind: savedRefundId ? 'recipient' : 'account'
     },
     {
       label: '출금액',
@@ -313,7 +317,7 @@ export function BankingExpensePage({
             <h3>
               {expenseName}
             </h3>
-            {expenseName !== row.payer && (
+            {!savedRefundId && expenseName !== row.payer && (
             <p>
               {row.payer}
             </p>
@@ -333,6 +337,7 @@ export function BankingExpensePage({
         </header>
         <dl
           className={styles['transaction-cards']}
+          data-refund={Boolean(savedRefundId)}
           aria-label={'거래 정보'}
         >
           {originalDetails.map((item) => (

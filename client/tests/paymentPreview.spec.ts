@@ -9,6 +9,7 @@ import {
   cancelPreviewPayment,
   confirmPreviewPayment,
   confirmCumulativePreviewPayment,
+  getConfirmedUnitReceipts,
   getCumulativePreviewBalance,
   getReceiptRefundBalance,
   getPreviewChargeLabel,
@@ -992,6 +993,17 @@ test('다음 달에 5만원 완납 입금을 부분·전액 환급하면 지난�
     balance: BigInt(20000),
     prepaid: BigInt(0)
   });
+  const report = getReceiptReportDocument({
+    propertyName: '모아빌라',
+    ledger: {
+      ...ledger,
+      refunds: [refund]
+    },
+    month: '2026-10',
+    unitId: 'unit',
+    year: 'ALL'
+  });
+  expect(report.rows[0]).toEqual(['2026-10-13', '주민', BigInt(50000), '확정']);
   const fullyRefunded = {
     ...ledger,
     refunds: [{
@@ -999,6 +1011,24 @@ test('다음 달에 5만원 완납 입금을 부분·전액 환급하면 지난�
       amount: '50000'
     }]
   };
+  expect(getConfirmedUnitReceipts(fullyRefunded, 'unit', '2026-10')).toHaveLength(0);
+  const refundedReport = getReceiptReportDocument({
+    propertyName: '모아빌라',
+    ledger: fullyRefunded,
+    month: '2026-10',
+    unitId: 'unit',
+    year: 'ALL'
+  });
+  expect(refundedReport.rows).toHaveLength(0);
+  expect(refundedReport.total).toEqual(['합계', '0건', BigInt(0), '']);
+  expect(getConfirmedUnitReceipts({
+    ...fullyRefunded,
+    refunds: fullyRefunded.refunds.map((item) => ({
+      ...item,
+      status: 'CANCELED' as const
+    }))
+  }, 'unit', '2026-10')).toHaveLength(1);
+  expect(fullyRefunded.payments[0].amount).toBe('50000');
   expect(getMonthlyPreviewRows(fullyRefunded, '2026-10')[0]).toMatchObject({
     status: '미납',
     applied: BigInt(0),

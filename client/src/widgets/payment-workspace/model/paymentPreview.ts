@@ -35,10 +35,25 @@ export function getBankingReceiptRows(ledger: PreviewLedger) {
   }));
 }
 
-/** 최근 입금과 전체 내역에 같은 세대·확정 상태·조회월 말 기준을 적용하며 취소·미확정 입금은 제외합니다. */
+/** 최근·전체 입금은 같은 조회 기준을 사용하며 전액 환급한 입금은 원본을 보존한 채 표시에서 제외합니다. */
 export function getConfirmedUnitReceipts(ledger: PreviewLedger, unitId: string, month: string): PreviewPayment[] {
+  const refundedByPayment = getReceiptRefundAmounts(ledger);
+
   return ledger.payments.filter((payment) => payment.unitId === unitId && ['CONFIRMED', 'OPENING'].includes(payment.status) && payment.date <= getPreviewDueDate(month))
+    .filter((payment) => !refundedByPayment.has(payment.id) || (refundedByPayment.get(payment.id) ?? BigInt(0)) < BigInt(payment.amount))
     .sort((left, right) => right.date.localeCompare(left.date));
+}
+
+/** 원입금별 유효 환급액을 모아 목록과 수납 계산에 같은 금액을 반영합니다. */
+export function getReceiptRefundAmounts(ledger: PreviewLedger) {
+  const amounts = new Map<string, bigint>();
+  for (const refund of ledger.refunds ?? []) {
+    if (refund.status !== 'ACTIVE' || refund.date > ledger.asOf)
+      continue;
+    amounts.set(refund.paymentId, (amounts.get(refund.paymentId) ?? BigInt(0)) + BigInt(refund.amount));
+  }
+
+  return amounts;
 }
 
 /** 전체 입금 화면·다운로드에서 같은 연도와 입금자·날짜·금액 검색을 적용합니다. */
@@ -128,13 +143,8 @@ export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): Mon
   const end = getPreviewDueDate(month);
   const validCharges = ledger.charges.filter(canPreviewAllocate);
   const billedUnitIds = new Set(getPreviewBilledUnits(ledger, month).map((unit) => unit.id));
-  const refundedByPayment = new Map<string, bigint>();
   // 환급 출금일보다 앞선 청구월도 반환된 돈을 납부액으로 표시하지 않도록 원입금별 차감액을 모읍니다.
-  for (const refund of ledger.refunds ?? []) {
-    if (refund.status !== 'ACTIVE' || refund.date > ledger.asOf)
-      continue;
-    refundedByPayment.set(refund.paymentId, (refundedByPayment.get(refund.paymentId) ?? BigInt(0)) + BigInt(refund.amount));
-  }
+  const refundedByPayment = getReceiptRefundAmounts(ledger);
 
   return ledger.units.map((unit) => {
     const charges = validCharges.filter((charge) => charge.unitId === unit.id);

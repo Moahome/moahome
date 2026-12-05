@@ -196,12 +196,17 @@ export function BankingTransactionTable({
         ...(view === 'expenses' ? [{
           key: 'expense-account',
           header: '계정과목',
-          render: (row: BankingTransaction) => row.transferCandidate || (preview && transferRows.includes(row.id)) ? '계좌 이체' : row.direction === 'EXPENSE'
-            ? getExpenseAccountLabel(preview ? {
+          render: (row: BankingTransaction) => {
+            if (row.transferCandidate || (preview && transferRows.includes(row.id)))
+              return '계좌 이체';
+            if (row.direction !== 'EXPENSE' || row.expense?.refundPaymentId)
+              return '—';
+
+            return getExpenseAccountLabel(preview ? {
               ...expenseDraft(row),
               accountName: data.expenseAccounts?.find((account) => account.code === expenseDraft(row).accountCode)?.name
-            } : row.expense)
-            : '—'
+            } : row.expense);
+          }
         }] : []),
         ...((showExpense || view === 'expenses') ? [{
           key: 'counterparty',

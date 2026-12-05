@@ -11,10 +11,10 @@ import styles from './paymentRefundFields.module.css';
 
 /** 사용자 시안에 맞춰 환급 대상 카드와 금액을 구분하고 조회·직접 선택은 같은 카드 안에서 처리합니다. */
 export function PaymentRefundFields({
-  propertyId, date, amount, payer, value, onChange, disabled = false, showAccount = true
+  propertyId, date, amount, payer, value, onChange, disabled = false
 }: {
   propertyId: string; date: string; amount: string; payer: string; value: RefundSelection | null;
-  onChange: (value: RefundSelection | null) => void; disabled?: boolean; showAccount?: boolean;
+  onChange: (value: RefundSelection | null) => void; disabled?: boolean;
 }) {
   const {
     manual, changeMode, match, candidates, selected
@@ -40,18 +40,6 @@ export function PaymentRefundFields({
     data-refund-fields
     aria-label={'관리비 환급 설정'}
          >
-    {showAccount && <dl
-      className={styles.account}
-                    >
-      <div>
-        <dt>
-          처리 계정과목
-        </dt>
-        <dd>
-          102 미수금
-        </dd>
-      </div>
-    </dl>}
     <section
       className={styles.target}
       aria-labelledby={'refund-target-title'}

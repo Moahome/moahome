@@ -103,11 +103,11 @@ export async function createReceiptReportPdf(data: ReceiptReportSnapshot): Promi
         cell.cell.styles.halign = 'right';
       if (cell.column.index === 3)
         cell.cell.styles.halign = 'center';
-      if (cell.section === 'body' && cell.column.index === 3 && report.rows.length)
+      if (cell.section === 'body' && cell.column.index === 3 && cell.cell.raw === '확정')
         cell.cell.text = [];
     },
     didDrawCell: (cell) => {
-      if (cell.section !== 'body' || cell.column.index !== 3 || !report.rows.length)
+      if (cell.section !== 'body' || cell.column.index !== 3 || cell.cell.raw !== '확정')
         return;
       // 줄바꿈으로 높아진 행에서도 상태 배지는 셀의 가운데에 고정합니다.
       const centerX = cell.cell.x + cell.cell.width / 2;

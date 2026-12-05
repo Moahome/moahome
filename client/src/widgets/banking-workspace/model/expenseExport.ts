@@ -48,7 +48,7 @@ export function getExpenseReportDocument(rows: readonly BankingTransaction[], bu
     rows: rows.map((row) => [
       row.date,
       row.expense?.category || row.payer,
-      getExpenseAccountLabel(row.expense),
+      row.expense?.refundPaymentId ? '—' : getExpenseAccountLabel(row.expense),
       getExpenseAmount(row, buildingIds)
     ]),
     total: ['합계', '', '', amount],

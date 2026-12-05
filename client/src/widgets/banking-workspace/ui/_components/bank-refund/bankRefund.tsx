@@ -48,18 +48,6 @@ export function BankRefund({
             출금 처리
           </h3>
           {processing}
-          <dl
-            className={styles.account}
-          >
-            <div>
-              <dt>
-                처리 계정과목
-              </dt>
-              <dd>
-                102 미수금
-              </dd>
-            </div>
-          </dl>
         </section>}
         <PaymentRefundFields
           propertyId={propertyId}
@@ -69,7 +57,6 @@ export function BankRefund({
           value={selection}
           onChange={setSelection}
           disabled={busy}
-          showAccount={false}
         />
       </div>
     )}
