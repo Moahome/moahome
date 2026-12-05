@@ -4,20 +4,40 @@
   gap: 20px;
 
   .header {
-    margin-bottom: 4px;
+    margin-bottom: 0;
   }
 
-  .closing-controls {
+  .header-actions {
     display: grid;
     gap: 8px;
-    min-width: 0;
+    justify-items: end;
   }
 
-  .month-control {
-    display: flex;
-    justify-content: flex-end;
-    min-width: 0;
-    padding-inline-end: 18px;
+  @media (width >= 768px) {
+    .header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 24px;
+
+      > :first-child {
+        display: grid;
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        grid-template-rows: subgrid;
+        align-items: center;
+
+        > :not(:first-child) {
+          margin-top: 0;
+        }
+      }
+    }
+
+    .header-actions {
+      grid-column: 2;
+      grid-row: 2 / span 2;
+      grid-template-rows: subgrid;
+      align-items: center;
+    }
   }
 
 
@@ -163,8 +183,34 @@
 
   @media (width <= 767px) {
     .header { gap: 20px; }
+    .header-actions { justify-items: center; }
     .header-actions > button { width: 100%; }
-    .month-control { justify-content: flex-start; padding-inline-end: 0; }
+
+    .month-control {
+      --calendar-popover-width: 328px;
+      --calendar-popover-align: center;
+      width: min(100%, 360px);
+
+      > [data-calendar-variant] {
+        width: 100%;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
+
+        > button[data-icon-only='true'] {
+          width: 44px;
+          min-height: 48px;
+        }
+      }
+
+      button[aria-haspopup='dialog'] {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) 18px;
+        min-height: 56px;
+        padding-inline: 12px;
+        font-size: 18px;
+        text-align: center;
+      }
+    }
+
     .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .checklist { padding: 18px 16px; }
     .checklist-count { display: none; }

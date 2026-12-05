@@ -130,62 +130,60 @@ export function MonthlySettlementPage({
         className={styles.header}
         actionsClassName={styles['header-actions']}
         actions={(
-          <Button
-            variant={'outline'}
-            leadingIcon={(
-              <ServiceIcon
-                name={'download'}
+          <>
+            <Button
+              variant={'outline'}
+              leadingIcon={(
+                <ServiceIcon
+                  name={'download'}
+                />
+              )}
+              disabled={!ready}
+              onClick={() => {
+                if (!ready || !data)
+                  return;
+                openDownload({
+                  pageHref: `${base}/accounting/settlement/download?month=${month}${rawRevision ? `&reportRevision=${rawRevision}` : ''}`,
+                  render: (presentation, onClose) => (
+                    <SettlementDownload
+                      data={data}
+                      presentation={presentation}
+                      onClose={onClose}
+                    />
+                  )
+                });
+              }}
+            >
+              다운로드
+            </Button>
+            <div
+              className={styles['month-control']}
+              role={'group'}
+              aria-label={'조회 월 이동'}
+            >
+              <MonthPicker
+                label={'조회 월'}
+                labelHidden
+                navigation
+                variant={'default'}
+                value={month}
+                onChange={changeMonth}
               />
-            )}
-            disabled={!ready}
-            onClick={() => {
-              if (!ready || !data)
-                return;
-              openDownload({
-                pageHref: `${base}/accounting/settlement/download?month=${month}${rawRevision ? `&reportRevision=${rawRevision}` : ''}`,
-                render: (presentation, onClose) => (
-                  <SettlementDownload
-                    data={data}
-                    presentation={presentation}
-                    onClose={onClose}
-                  />
-                )
-              });
-            }}
-          >
-            다운로드
-          </Button>
+            </div>
+          </>
         )}
       />
-      <div
-        className={styles['closing-controls']}
-      >
-        <div
-          className={styles['month-control']}
-          role={'group'}
-          aria-label={'조회 월 이동'}
-        >
-          <MonthPicker
-            label={'조회 월'}
-            labelHidden
-            navigation
-            variant={'default'}
-            value={month}
-            onChange={changeMonth}
-          />
-        </div>
-        {data?.closing && !query.isError && (
-          <SettlementClosing
-            key={`${propertyId}:${month}`}
-            propertyId={propertyId}
-            month={month}
-            closing={data.closing}
-            viewingHistory={rawRevision !== null}
-            onSelectReport={selectReport}
-            onRefresh={() => void query.refetch()}
-          />
-        )}
-      </div>
+      {data?.closing && !query.isError && (
+        <SettlementClosing
+          key={`${propertyId}:${month}`}
+          propertyId={propertyId}
+          month={month}
+          closing={data.closing}
+          viewingHistory={rawRevision !== null}
+          onSelectReport={selectReport}
+          onRefresh={() => void query.refetch()}
+        />
+      )}
       {(!validMonth || !validRevision) && (
         <p
           role={'alert'}

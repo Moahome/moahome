@@ -114,7 +114,7 @@ export function CalendarPicker({
     if (!popup.matches(':popover-open'))
       popup.showPopover();
 
-    /** 입력 왼쪽을 기준으로 열고, 본문·모달과 뷰포트 안에서 위치와 최대 높이를 제한합니다. */
+    /** 설정한 정렬과 너비를 기준으로 본문·모달 및 뷰포트 안에 달력을 배치합니다. */
     function positionCalendar() {
       if (!popup || !button)
         return;
@@ -129,7 +129,9 @@ export function CalendarPicker({
       const right = Math.min(viewportRight - 8, (boundary?.right ?? viewportRight) - 8);
       const top = Math.max(viewportTop + 8, (boundary?.top ?? viewportTop) + 8);
       const bottom = Math.min(viewportBottom - 8, boundary?.bottom ?? viewportBottom - 8);
-      const width = Math.min(rangeMode ? 336 : 280, right - left);
+      const presentation = getComputedStyle(popup);
+      const preferredWidth = Number.parseFloat(presentation.getPropertyValue('--calendar-popover-width'));
+      const width = Math.min(preferredWidth > 0 ? preferredWidth : (rangeMode ? 336 : 280), right - left);
       popup.style.width = `${width}px`;
       const below = bottom - anchor.bottom - 6;
       const above = anchor.top - top - 6;
@@ -138,7 +140,10 @@ export function CalendarPicker({
       const maxHeight = Math.max(80, fitsBeside ? (openAbove ? above : below) : bottom - top);
       popup.style.maxHeight = `${maxHeight}px`;
       const height = Math.min(popup.scrollHeight, maxHeight);
-      popup.style.left = `${Math.max(left, Math.min(anchor.left, right - width))}px`;
+      const anchorLeft = presentation.getPropertyValue('--calendar-popover-align').trim() === 'center'
+        ? anchor.left + (anchor.width - width) / 2
+        : anchor.left;
+      popup.style.left = `${Math.max(left, Math.min(anchorLeft, right - width))}px`;
       const idealTop = openAbove ? anchor.top - height - 6 : anchor.bottom + 6;
       popup.style.top = `${Math.max(top, Math.min(idealTop, bottom - height))}px`;
     }

@@ -121,7 +121,6 @@ test('관리소장은 같은 마감 요청을 재시도하고 사유를 남겨 �
   const monthBox = (await nextMonth.boundingBox())!;
   const closeBox = (await close.boundingBox())!;
   expect(monthBox.y + monthBox.height).toBeLessThan(closeBox.y);
-  expect(Math.abs(monthBox.x + monthBox.width - closeBox.x - closeBox.width)).toBeLessThanOrEqual(2);
   await close.click();
   await page.getByRole('button', {
     name: '마감 확정',
@@ -204,20 +203,44 @@ for (const width of [1440, 390]) {
     const requested = await mockSettlement(page);
     await page.goto(`${BASE}?month=2026-10`);
     await expect(page).toHaveTitle('정산 현황 | 모아홈');
-    await expect(page.getByRole('heading', {
+    const title = page.getByRole('heading', {
       name: '정산 현황',
+      exact: true,
+      level: 1
+    });
+    await expect(title).toBeVisible();
+    const header = page.locator('header').filter({
+      has: title
+    });
+    const downloadButton = header.getByRole('button', {
+      name: '다운로드',
       exact: true
-    })).toBeVisible();
-    const monthControl = page.getByRole('group', {
+    });
+    const monthControl = header.getByRole('group', {
       name: '조회 월 이동'
     });
+    const titleBox = (await title.boundingBox())!;
+    const downloadBox = (await downloadButton.boundingBox())!;
+    const monthBox = (await monthControl.boundingBox())!;
+    const monthButton = monthControl.getByRole('button', {
+      name: '조회 월: 2026년 10월',
+      exact: true
+    });
+    const monthGap = monthBox.y - downloadBox.y - downloadBox.height;
+    expect(monthGap).toBeGreaterThanOrEqual(0);
+    expect(monthGap).toBeLessThanOrEqual(12);
     if (width < 768) {
-      const titleBox = await page.getByRole('heading', {
-        name: '정산 현황',
-        exact: true
-      }).boundingBox();
-      const monthBox = await monthControl.boundingBox();
-      expect(Math.abs(titleBox!.x - monthBox!.x)).toBeLessThanOrEqual(1);
+      const monthButtonBox = (await monthButton.boundingBox())!;
+      expect(downloadBox.x).toBeCloseTo(titleBox.x, 0);
+      expect(downloadBox.width).toBeCloseTo(titleBox.width, 0);
+      expect(monthBox.x + monthBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(monthButtonBox.x + monthButtonBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(monthButtonBox.width).toBeGreaterThan(200);
+      expect(monthButtonBox.height).toBeGreaterThanOrEqual(56);
+    } else {
+      expect(downloadBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+      expect(Math.abs(titleBox.y + titleBox.height / 2 - downloadBox.y - downloadBox.height / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs(monthBox.x + monthBox.width - downloadBox.x - downloadBox.width)).toBeLessThanOrEqual(1);
     }
     await expect(page.getByRole('article', {
       name: '통장 입금 47,000원',
@@ -378,10 +401,16 @@ for (const width of [1440, 390]) {
       exact: true
     }).last()).toHaveAttribute('href', `/manage/${SETTLEMENT_PROPERTY}/banking/monthly?month=2026-10`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole('button', {
-      name: '조회 월: 2026년 10월',
-      exact: true
-    }).click();
+    await monthButton.click();
+    if (width < 768) {
+      const calendar = page.getByRole('dialog', {
+        name: '조회 월',
+        exact: true
+      });
+      const calendarBox = (await calendar.boundingBox())!;
+      expect(calendarBox.x + calendarBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(calendarBox.width).toBeGreaterThan(280);
+    }
     await page.getByRole('button', {
       name: '2026년 9월',
       exact: true
