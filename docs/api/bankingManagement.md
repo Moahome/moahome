@@ -385,13 +385,13 @@ manualExpenseIds는 MANUAL 지출만 허용합니다. 삭제자·시각을 기�
 
 ## 관리비 과납 환급
 
-관리자 권한으로 실제 확정 세대 입금의 현재 미사용액을 실제 은행 출금에 연결합니다. 비용 Expense는 생성하지 않습니다.
+관리자 권한으로 실제 확정 세대 입금의 반환 가능액을 실제 은행 출금에 연결합니다. 2026-12-05 사용자 확정으로 세대의 납부 상태와 관계없이 실제 확정 입금을 대상으로 합니다. 비용 Expense는 생성하지 않습니다.
 
-- `GET /api/properties/{propertyId}/payments/refunds/candidates?date=YYYY-MM-DD`: 출금일까지 입금된 CONFIRMED HOUSEHOLD 후보. `paymentId, unitId, label, payer, date, amount, available, refunded` 배열. 금액은 원 단위 문자열이며 `available = 원입금액 − 모든 ACTIVE 충당 − 모든 ACTIVE 환급`. 현재 미사용액 기준이므로 미래 청구에 이미 충당된 금액도 반환할 수 없습니다.
-- `POST /api/properties/{propertyId}/payments/refunds/match`: 조회용 본문 `{ date, amount, payer }`로 자동 매칭 제안을 읽습니다. 이름을 URL에 넣지 않으며 저장·충당·환급 차감은 하지 않습니다. 응답 `{ propertyId, status, candidate }`의 status는 `MATCHED / NO_MATCH / AMOUNT_MISMATCH / AMBIGUOUS`이며 MATCHED일 때만 기존 Candidate 구조의 candidate 한 건을 반환합니다. 이름은 기존 NFC·공백 제거 정규화로 완전 일치하고, 후보의 현재 `available`이 출금액과 정확히 같은 경우에만 매칭합니다. 다른 세대의 동명이인 이력이 있거나 정확 일치 원입금이 여러 건이면 AMBIGUOUS로 처리합니다. 현재 미사용액이 없는 입금·출금일 이후 입금은 제외합니다.
+- `GET /api/properties/{propertyId}/payments/refunds/candidates?date=YYYY-MM-DD`: 출금일까지 입금된 CONFIRMED HOUSEHOLD 후보. `paymentId, unitId, label, payer, date, amount, available, refunded` 배열. 금액은 원 단위 문자열이며 `available = 원입금액 − 모든 ACTIVE 환급`. 세대 미납액과 ACTIVE 충당액은 반환 가능액에서 차감하지 않습니다. OPENING·삭제·미확정·취소·기타 입금과 출금일 이후 입금은 제외합니다.
+- `POST /api/properties/{propertyId}/payments/refunds/match`: 조회용 본문 `{ date, amount, payer }`로 자동 매칭 제안을 읽습니다. 이름을 URL에 넣지 않으며 저장·충당·환급 차감은 하지 않습니다. 응답 `{ propertyId, status, candidate }`의 status는 `MATCHED / NO_MATCH / AMOUNT_MISMATCH / AMBIGUOUS`이며 MATCHED일 때만 기존 Candidate 구조의 candidate 한 건을 반환합니다. 이름은 기존 NFC·공백 제거 정규화로 완전 일치하고, 후보의 현재 `available`이 출금액과 정확히 같은 경우에만 매칭합니다. 다른 세대의 동명이인 이력이 있거나 정확 일치 원입금이 여러 건이면 AMBIGUOUS로 처리합니다. 반환 가능액이 없는 입금·출금일 이후 입금은 제외합니다.
 - `POST /api/properties/{propertyId}/payments/refunds/automatic`: 기존 Create와 같은 `{ id, transactionId, paymentId }` 본문을 사용합니다. 관리자가 환급으로 분류한 출금만 확정하며, 잠금 아래 충당을 갱신한 후 저장된 실제 출금의 이름·날짜·금액으로 재매칭합니다. 현재 자동 후보가 제출한 paymentId와 다르면 `PAYMENT_REFUND_MATCH_CHANGED`로 전체 롤백합니다. 미리보기의 이름·금액을 저장 근거로 신뢰하지 않습니다. 이미 저장한 동일 UUID·출금·원입금은 최신 후보가 소진됐더라도 저장 결과를 반환하고, 취소된 동일 요청은 재활성하지 않습니다.
-- `POST /api/properties/{propertyId}/payments/refunds`: `{ id: 요청UUID, transactionId: 실제출금UUID, paymentId: 원입금UUID }`. 출금 전액을 연결합니다. 원입금보다 앞선 출금·미래 출금·관리 시작 전 출금·비용/이체로 이미 분류된 출금·다른 관리대상 원본은 거부합니다. 확정 전에 현재 미납에 먼저 충당하고 잔액을 재검증합니다.
-- `POST /api/properties/{propertyId}/payments/refunds/{id}/cancel`: 연결을 취소하고 가용 선입금 복구 후 미납에 재충당합니다. 은행 송금·원입금 원본은 유지합니다.
+- `POST /api/properties/{propertyId}/payments/refunds`: `{ id: 요청UUID, transactionId: 실제출금UUID, paymentId: 원입금UUID }`. 출금 전액을 연결합니다. 원입금보다 앞선 출금·미래 출금·관리 시작 전 출금·비용/이체로 이미 분류된 출금·다른 관리대상 원본은 거부합니다. 관리대상 잠금 안에서 현재 충당을 갱신하고 반환 가능액을 재검증합니다. 환급 저장 후 남은 원입금액보다 활성 충당액이 크면 해당 입금의 기존 충당을 취소하고 잔여 금액을 다시 충당합니다. 원입금과 취소 충당 이력은 보존하며 환급·충당·감사는 같은 트랜잭션으로 커밋·롤백합니다. 청구액은 환급으로 변경하지 않습니다. 50,000원 완납 입금의 전액 환급은 다른 입금이 없을 때 납부 반영액 0원·미납 50,000원으로 조회됩니다.
+- `POST /api/properties/{propertyId}/payments/refunds/{id}/cancel`: 연결을 취소하고 가용 입금액 복구 후 미납에 재충당합니다. 은행 송금·원입금 원본은 유지합니다.
 
 변경 응답은 `{ id, paymentId, unitId, buildingId: UUID|null, bankTransactionId, accountId, date, amount, status: ACTIVE|CANCELED }`. 재시도는 같은 UUID와 동일 본문을 보냅니다. 동일 UUID의 다른 본문은 `PAYMENT_REQUEST_CONFLICT`, 취소된 UUID 재전송은 CANCELED 결과를 반환하며 되살리지 않습니다. 새 작업은 새 UUID를 사용합니다. 취소도 반복 호출에 안전합니다. 응답 유실·타임아웃은 실패 확정이 아니며 동일 요청을 재시도해 결과를 확인합니다. 모든 응답은 no-store입니다.
 

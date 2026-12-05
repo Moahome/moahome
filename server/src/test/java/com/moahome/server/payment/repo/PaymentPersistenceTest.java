@@ -225,20 +225,23 @@ class PaymentPersistenceTest {
 		r.add("spring.datasource.password", () -> "");
 	}
 
-	/** 매칭 조회만으로 차감하지 않고 환급 분류 확정 후 실제 출금 원본으로 자동 반제합니다. */
+	/** 완납 입금의 자동 매칭은 조회 때 차감하지 않고 실제 출금을 확정하면 기존 충당을 되돌립니다. */
 	@Test
-	void automaticRefundMatchesExactUnusedNameAndAmountOnlyAfterClassification() {
-		UUID source = refundSource();
+	void automaticRefundMatchesFullyPaidReceiptAndReleasesAllocationOnlyOnConfirmation() {
+		UUID source = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000"))
+			.payments().getFirst().id();
 		var match = paymentRefunds.match(user, property,
 			new PaymentRefundRequests.Match(LocalDate.of(2026, 10, 15), "50000", "김 대 표"));
 		assertThat(match.status()).isEqualTo("MATCHED");
 		assertThat(match.candidate().paymentId()).isEqualTo(source);
 		assertThat(count("payment_refunds")).isZero();
+		assertThat(jdbc.queryForObject("select count(*) from payment_allocations where status='ACTIVE'", Long.class)).isEqualTo(1);
 		UUID outgoing = refundOutgoing("50000", "김 대 표");
 		var request = new PaymentRefundRequests.Create(UUID.randomUUID(), outgoing, source);
 		var saved = paymentRefunds.confirmAutomatic(user, property, request);
 		assertThat(paymentRefunds.confirmAutomatic(user, property, request)).isEqualTo(saved);
 		assertThat(count("payment_refunds")).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from payment_allocations where status='ACTIVE'", Long.class)).isZero();
 		assertThat(count("expenses")).isZero();
 		paymentRefunds.cancel(user, property, saved.id());
 		assertThat(paymentRefunds.confirmAutomatic(user, property, request).status()).isEqualTo("CANCELED");
@@ -343,6 +346,79 @@ class PaymentPersistenceTest {
 		assertThat(service.workspace(user, property).refunds()).isEmpty();
 	}
 
+	/** 납부 완료 입금도 부분·전액 환급하고 환급 취소 때 같은 청구에 다시 충당할 수 있어야 합니다. */
+	@Test
+	void paidReceiptCanBeRefundedPartiallyAndFullyWithoutLosingAllocationHistory() {
+		UUID source = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000"))
+			.payments().getFirst().id();
+		LocalDate date = LocalDate.of(2026, 10, 15);
+		assertThat(paymentRefunds.candidates(user, property, date))
+			.anyMatch(c -> c.paymentId().equals(source) && c.available().equals("50000"));
+		UUID first = UUID.randomUUID();
+		var request = new PaymentRefundRequests.Create(first, refundOutgoing("20000", "부분환급"), source);
+		var saved = paymentRefunds.confirm(user, property, request);
+		assertThat(paymentRefunds.confirm(user, property, request)).isEqualTo(saved);
+		assertThat(jdbc.queryForObject("select sum(allocated_amount)::text from payment_allocations where status='ACTIVE'", String.class))
+			.isEqualTo("30000");
+		assertThat(jdbc.queryForObject("select count(*) from payment_allocations where status='CANCELED'", Long.class)).isEqualTo(1);
+		assertThat(incomeStatements.get(user, property, "2026-10", "2026-10", null).households())
+			.anyMatch(h -> h.unitId().equals(unit) && h.receivable().equals("20000"));
+		UUID second = UUID.randomUUID();
+		paymentRefunds.confirm(user, property,
+			new PaymentRefundRequests.Create(second, refundOutgoing("30000", "잔여환급"), source));
+		assertThat(jdbc.queryForObject("select count(*) from payment_allocations where status='ACTIVE'", Long.class)).isZero();
+		assertThat(incomeStatements.get(user, property, "2026-10", "2026-10", null).households())
+			.anyMatch(h -> h.unitId().equals(unit) && h.receivable().equals("50000"));
+		assertThat(service.workspace(user, property).payments())
+			.anyMatch(p -> p.id().equals(source) && p.status().equals("CONFIRMED"));
+		paymentRefunds.cancel(user, property, second);
+		paymentRefunds.cancel(user, property, first);
+		assertThat(jdbc.queryForObject("select sum(allocated_amount)::text from payment_allocations where status='ACTIVE'", String.class))
+			.isEqualTo("50000");
+		assertThat(paymentRefunds.candidates(user, property, date))
+			.anyMatch(c -> c.paymentId().equals(source) && c.available().equals("50000") && c.refunded().equals("0"));
+	}
+
+	/** 이미 미납액이 있는 세대도 실제로 낸 금액을 전액 돌려줄 수 있습니다. */
+	@Test
+	void householdWithOutstandingBalanceCanRefundItsConfirmedReceipt() {
+		UUID source = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,30000"))
+			.payments().getFirst().id();
+		assertThat(incomeStatements.get(user, property, "2026-10", "2026-10", null).households())
+			.anyMatch(h -> h.unitId().equals(unit) && h.receivable().equals("20000"));
+		assertThat(paymentRefunds.candidates(user, property, LocalDate.of(2026, 10, 15)))
+			.anyMatch(c -> c.paymentId().equals(source) && c.available().equals("30000"));
+		var tooMuch = new PaymentRefundRequests.Create(UUID.randomUUID(), refundOutgoing("50000", "한도 초과"), source);
+		assertThatThrownBy(() -> paymentRefunds.confirm(user, property, tooMuch))
+			.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.code()).isEqualTo("PAYMENT_REFUND_EXCEEDS_AVAILABLE"));
+
+		paymentRefunds.confirm(user, property,
+			new PaymentRefundRequests.Create(UUID.randomUUID(), refundOutgoing("30000", "일부납부 환급"), source));
+
+		assertThat(incomeStatements.get(user, property, "2026-10", "2026-10", null).households())
+			.anyMatch(h -> h.unitId().equals(unit) && h.receivable().equals("50000"));
+		assertThat(paymentRefunds.candidates(user, property, LocalDate.of(2026, 10, 15)))
+			.noneMatch(c -> c.paymentId().equals(source));
+	}
+
+	/** 충당 취소 중 오류가 나면 환급 행·기존 충당·감사를 모두 되돌리고 같은 요청으로 복구합니다. */
+	@Test
+	void paidRefundRollsBackAllocationReleaseAndCanRetrySameRequest() {
+		UUID source = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000"))
+			.payments().getFirst().id();
+		var request = new PaymentRefundRequests.Create(UUID.randomUUID(), refundOutgoing("50000", "반환"), source);
+		jdbc.execute("create function fail_payment_event() returns trigger language plpgsql as $$ begin raise exception 'test rollback'; end $$");
+		jdbc.execute("create trigger fail_refund_reallocation before insert on payment_events for each row "
+			+ "when (NEW.action='REFUND_ALLOCATIONS_RESET') execute function fail_payment_event()");
+		assertThatThrownBy(() -> paymentRefunds.confirm(user, property, request)).isInstanceOf(DataAccessException.class);
+		assertThat(count("payment_refunds")).isZero();
+		assertThat(jdbc.queryForObject("select sum(allocated_amount)::text from payment_allocations where status='ACTIVE'", String.class))
+			.isEqualTo("50000");
+		jdbc.execute("drop function fail_payment_event() cascade");
+		paymentRefunds.confirm(user, property, request);
+		assertThat(count("payment_refunds")).isEqualTo(1);
+	}
+
 	@Test
 	void partialRefundsShareOriginalBudgetAndRejectDifferentRequestBodies() {
 		UUID source = refundSource();
@@ -367,8 +443,9 @@ class PaymentPersistenceTest {
 	}
 
 	@Test
-	void concurrentRefundsCannotReturnSameUnusedMoneyTwice() throws Exception {
-		UUID source = refundSource();
+	void concurrentRefundsCannotReturnPaidMoneyTwice() throws Exception {
+		UUID source = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000"))
+			.payments().getFirst().id();
 		UUID first = refundOutgoing("50000", "동시환급1");
 		UUID second = refundOutgoing("50000", "동시환급2");
 		ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -425,7 +502,7 @@ class PaymentPersistenceTest {
 			});
 			var before = jdbc.queryForList("select * from " + schema + ".payments order by id");
 			Flyway upgraded = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
-				.schemas(schema).defaultSchema(schema).load();
+				.schemas(schema).defaultSchema(schema).target("20261130083813").load();
 			assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
 			upgraded.validate();
 			assertThat(jdbc.queryForList("select * from " + schema + ".payments order by id")).isEqualTo(before);
@@ -437,6 +514,28 @@ class PaymentPersistenceTest {
 			assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), user, source, second))
 				.isInstanceOf(DataIntegrityViolationException.class);
 			assertThat(jdbc.queryForObject("select count(*) from " + schema + ".payment_refunds", Long.class)).isEqualTo(1);
+
+			// 이미 환급·충당이 있는 운영 스키마에서도 후속 인덱스 변경이 원본을 바꾸지 않아야 합니다.
+			var allocationsBefore = jdbc.queryForList("select * from " + schema + ".payment_allocations order by id");
+			Flyway historyUpgrade = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
+				.schemas(schema).defaultSchema(schema).target("20261204154623").load();
+			assertThat(historyUpgrade.migrate().migrationsExecuted).isEqualTo(1);
+			historyUpgrade.validate();
+			assertThat(jdbc.queryForList("select * from " + schema + ".payments order by id")).isEqualTo(before);
+			assertThat(jdbc.queryForList("select * from " + schema + ".payment_allocations order by id"))
+				.isEqualTo(allocationsBefore);
+			UUID allocationId = (UUID) allocationsBefore.getFirst().get("id");
+			jdbc.update("update " + schema + ".payment_allocations set status='CANCELED',canceled_by=?,canceled_at=now() where id=?",
+				user, allocationId);
+			String replacement = "insert into " + schema + ".payment_allocations "
+				+ "(id,property_id,payment_id,charge_id,allocated_amount,status,allocated_by,allocated_at) "
+				+ "select ?,property_id,payment_id,charge_id,30000,'ACTIVE',allocated_by,now() from "
+				+ schema + ".payment_allocations where id=?";
+			jdbc.update(replacement, UUID.randomUUID(), allocationId);
+			assertThatThrownBy(() -> jdbc.update(replacement, UUID.randomUUID(), allocationId))
+				.isInstanceOf(DataIntegrityViolationException.class);
+			assertThat(jdbc.queryForObject("select status from " + schema + ".payment_allocations where id=?", String.class, allocationId))
+				.isEqualTo("CANCELED");
 		} finally {
 			jdbc.execute("drop schema " + schema + " cascade");
 		}
@@ -444,7 +543,7 @@ class PaymentPersistenceTest {
 
 	/** 첫 입금은 당월 청구에 충당하고 두 번째 실제 입금의 미사용 잔액을 반환 대상으로 준비합니다. */
 	private UUID refundSource() {
-		var ledger = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김대표,50000\n2026-10-13,김대표,50000"));
+		var ledger = service.importFile(user, property, csv("입금일,입금자명,입금액\n2026-10-06,김가족,50000\n2026-10-13,김대표,50000"));
 		return ledger.payments().stream().filter(p -> p.date().equals(LocalDate.of(2026, 10, 13))).findFirst().orElseThrow().id();
 	}
 
