@@ -19,6 +19,7 @@ interface ClientModalProps extends Omit<ComponentPropsWithoutRef<'dialog'>, 'ope
   initialFocusRef?: RefObject<HTMLElement | null>;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
   heading?: string;
+  headingDecoration?: ReactNode;
   actions?: ReactNode;
 }
 
@@ -30,6 +31,7 @@ export function ClientModal({
   initialFocusRef,
   fallbackFocusRef,
   heading,
+  headingDecoration,
   actions,
   children,
   onClick,
@@ -106,6 +108,7 @@ export function ClientModal({
       >
         {heading && (
           <header>
+            {headingDecoration}
             <h2
               id={headingId}
             >

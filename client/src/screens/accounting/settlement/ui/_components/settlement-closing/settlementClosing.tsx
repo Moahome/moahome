@@ -10,6 +10,7 @@ import { Button } from '@/shared/ui/button';
 import { ClientModal } from '@/shared/ui/client-modal';
 import { Input } from '@/shared/ui/form-controls';
 import { InfoTooltip } from '@/shared/ui/info-tooltip';
+import { ServiceIcon } from '@/shared/ui/service-icon';
 import { Toast } from '@/shared/ui/toast';
 import type {
   MonthlySettlementClosing,
@@ -110,7 +111,27 @@ export function SettlementClosing({
       </div>
       {dialog === 'history' && (
         <ClientModal
+          className={`${styles['decorated-modal']} ${styles['history-modal']}`}
           heading={`${monthLabel} 마감 이력`}
+          headingDecoration={(
+            <span
+              className={styles['history-art']}
+              aria-hidden={'true'}
+            >
+              <ServiceIcon
+                name={'document'}
+                size={60}
+              />
+              <span
+                className={styles['art-check']}
+              >
+                <ServiceIcon
+                  name={'check'}
+                  size={21}
+                />
+              </span>
+            </span>
+          )}
           onClose={() => setDialog(null)}
         >
           <ol
@@ -120,10 +141,30 @@ export function SettlementClosing({
               <li
                 key={event.revision}
               >
-                <div>
-                  <strong>
-                    {event.action === 'CLOSE' ? '월 마감' : '마감 해제'}
-                  </strong>
+                <SettlementCalendar
+                  month={month}
+                />
+                <div
+                  className={styles['event-details']}
+                >
+                  <div
+                    className={styles['event-title']}
+                  >
+                    <strong>
+                      {event.action === 'CLOSE' ? '월 마감' : '마감 해제'}
+                    </strong>
+                    {event.action === 'CLOSE' && (
+                      <span
+                        className={styles['event-badge']}
+                      >
+                        <ServiceIcon
+                          name={'check'}
+                          size={16}
+                        />
+                        마감 완료
+                      </span>
+                    )}
+                  </div>
                   <p>
                     {event.actorName}
                     {' '}
@@ -137,8 +178,13 @@ export function SettlementClosing({
                 </div>
                 {event.action === 'CLOSE' && (
                   <Button
+                    className={styles['report-button']}
                     variant={'outline'}
-                    size={'sm'}
+                    leadingIcon={(
+                      <ServiceIcon
+                        name={'document'}
+                      />
+                    )}
                     onClick={() => {
                       setDialog(null);
                       onSelectReport(event.revision);
@@ -173,6 +219,43 @@ export function SettlementClosing({
         onClose={() => setNotice('')}
                  />}
     </section>
+  );
+}
+
+/** 확인·이력의 달력에는 현재 조회 월을 표시하고 제목과 중복 낭독되지 않게 합니다. */
+function SettlementCalendar({
+  month,
+  showCheck = false
+}: {
+  month: string;
+  showCheck?: boolean;
+}) {
+  return (
+    <span
+      className={styles.calendar}
+      aria-hidden={'true'}
+    >
+      <span
+        className={styles['calendar-page']}
+      >
+        <span>
+          {`${month.slice(0, 4)}년`}
+        </span>
+        <strong>
+          {`${Number(month.slice(5))}월`}
+        </strong>
+      </span>
+      {showCheck && (
+        <span
+          className={styles['art-check']}
+        >
+          <ServiceIcon
+            name={'check'}
+            size={23}
+          />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -214,15 +297,28 @@ function SettlementActionDialog({
 
   return (
     <ClientModal
+      className={isClose ? styles['decorated-modal'] : undefined}
       heading={`${monthLabel} ${isClose ? '마감' : '마감 해제'}`}
+      headingDecoration={isClose && (
+        <SettlementCalendar
+          month={month}
+          showCheck
+        />
+      )}
       busy={busy}
       onClose={close}
       actions={(
         <Button
+          className={isClose ? styles['confirm-button'] : undefined}
           type={'submit'}
           form={formId}
           loading={busy}
           disabled={!allowed && !retrying}
+          leadingIcon={isClose && !retrying ? (
+            <ServiceIcon
+              name={'check'}
+            />
+          ) : undefined}
         >
           {retrying ? '처리 결과 다시 확인' : isClose ? '마감 확정' : '마감 해제 확인'}
         </Button>
@@ -244,7 +340,19 @@ function SettlementActionDialog({
           }
         }}
       >
-        <p>
+        <p
+          className={isClose ? styles['closing-row'] : undefined}
+        >
+          {isClose && (
+            <span
+              className={styles['row-icon']}
+            >
+              <ServiceIcon
+                name={'info'}
+                size={25}
+              />
+            </span>
+          )}
           {isClose ? '이 달의 정산과 보고서를 확정합니다. 이 달의 금액에 영향을 주는 거래를 수정하려면 마감을 해제해야 합니다.'
             : '이 달의 자료를 다시 수정할 수 있습니다. 해제 사유와 기존 확정 보고서는 이력에 남습니다.'}
         </p>
@@ -268,9 +376,21 @@ function SettlementActionDialog({
               </li>
             ))}
           </ul>
-        ) : <p>
-          마감을 막는 월말 점검 항목이 없어요.
-        </p>)}
+        ) : (
+          <p
+            className={styles['closing-row']}
+          >
+            <span
+              className={`${styles['row-icon']} ${styles['passed-icon']}`}
+            >
+              <ServiceIcon
+                name={'check'}
+                size={25}
+              />
+            </span>
+            마감을 막는 월말 점검 항목이 없어요.
+          </p>
+        ))}
         {!isClose && (
           <Input
             label={'해제 사유'}
