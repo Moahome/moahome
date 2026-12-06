@@ -77,10 +77,10 @@ function DashboardPreview() {
                   {label}
                 </span>
                 {expandable && (
-                <ServiceIcon
-                  name={'chevron'}
-                  direction={'right'}
-                />
+                  <ServiceIcon
+                    name={'chevron'}
+                    direction={'down'}
+                  />
                 )}
               </div>
             </div>
