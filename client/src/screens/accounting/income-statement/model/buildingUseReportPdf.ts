@@ -2,9 +2,10 @@ import type { ReportDefinition } from '@/shared/lib/excel-report';
 import { formatInteger } from '@/shared/lib/format';
 import { formatMonthRange } from '@/shared/lib/month-range';
 import { createReportPdfDocument } from '@/shared/lib/pdf-report';
+import type { BuildingUseReportDocuments } from './incomeStatementTypes';
 
-/** 세로 A4에 기간 합계·현재 잔고를 배치하고 월별 내역은 아래로 이어서 출력합니다. */
-export async function createBuildingUseReportPdf([period, monthly, detail]: [ReportDefinition, ReportDefinition, ReportDefinition], currentMonth: string) {
+/** 세로 A4에 조회 기간에 맞는 표와 현재 잔고를 배치합니다. */
+export async function createBuildingUseReportPdf([period, monthly, detail]: BuildingUseReportDocuments, currentMonth: string) {
   const [{
     autoTable
   }, pdf] = await Promise.all([import('jspdf-autotable'), createReportPdfDocument()]);
@@ -124,7 +125,7 @@ export async function createBuildingUseReportPdf([period, monthly, detail]: [Rep
   }
 
   /** 월별 표를 가능한 한 같은 장에 배치하고, 긴 월은 다음 장에도 월 제목을 붙입니다. */
-  function drawMonthlyDetail() {
+  function drawMonthlyDetail(detail: ReportDefinition) {
     const groups = new Map<string, { label: string;
 amount: bigint;
 isSection: boolean }[]>();
@@ -237,7 +238,10 @@ isSection: boolean }[]>();
     }
   }
 
-  drawTable(period, tableTop, [122, 54], 50);
+  const amountColumnCount = period.columns.length - 1;
+  const amountWidth = Math.min(54, (width - 48) / amountColumnCount);
+  const periodWidths = period.columns.map((_, index) => index === 0 ? width - amountWidth * amountColumnCount : amountWidth);
+  drawTable(period, tableTop, periodWidths, 50);
   const pageAfterPeriod = pdf.getNumberOfPages();
   const balanceY = pageAfterPeriod === 1 ? Math.min(cursor + 8, 251) : 251;
   const balance = period.summary[0];
@@ -256,11 +260,13 @@ isSection: boolean }[]>();
     align: 'right'
   });
 
-  pdf.setPage(pageAfterPeriod);
-  pdf.addPage();
-  pageTitle = '월별 내역';
-  drawTable(monthly, tableTop, [40, 34, 34, 34, 34], 17);
-  drawMonthlyDetail();
+  if (monthly && detail) {
+    pdf.setPage(pageAfterPeriod);
+    pdf.addPage();
+    pageTitle = '월별 내역';
+    drawTable(monthly, tableTop, [40, 34, 34, 34, 34], 17);
+    drawMonthlyDetail(detail);
+  }
 
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     pdf.setPage(page);
@@ -268,7 +274,9 @@ isSection: boolean }[]>();
     pdf.setFontSize(10);
     pdf.setTextColor(muted);
     if (page === 1)
-      pdf.text(period.note, left, 284);
+      pdf.text(period.note, left, 284, {
+        maxWidth: width - 10
+      });
     pdf.text(String(page), right, 284, {
       align: 'right'
     });

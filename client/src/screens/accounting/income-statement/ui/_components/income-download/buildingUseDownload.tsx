@@ -44,13 +44,13 @@ export function BuildingUseDownload({
     gcTime: 0,
     retry: false
   });
-  const documents = useMemo(() => getBuildingUseReportDocuments(report, source, buildingId, balance.data), [report, source, buildingId, balance.data]);
+  const currentMonth = balance.data?.asOf.slice(0, 7) ?? getCurrentMonth();
+  const documents = useMemo(() => getBuildingUseReportDocuments(report, source, buildingId, balance.data, currentMonth), [report, source, buildingId, balance.data, currentMonth]);
   const [period, ...additionalSheets] = documents;
   const createWorkbook = useCallback(() => createReportWorkbook({
     ...documents[0],
     additionalSheets: documents.slice(1)
   }), [documents]);
-  const currentMonth = balance.data?.asOf.slice(0, 7) ?? getCurrentMonth();
   const createPdf = useCallback(() => createBuildingUseReportPdf(documents, currentMonth), [documents, currentMonth]);
 
   return (
@@ -61,7 +61,7 @@ export function BuildingUseDownload({
       sourceKey={`${propertyId}:${buildingId}:${report.range.startMonth}:${report.range.endMonth}:${balance.data?.asOf}:${balance.data?.amount}`}
       documents={documents}
       formats={['pdf', 'excel', 'image']}
-      excelDescription={additionalSheets.map((sheet) => sheet.title).join(' · ')}
+      excelDescription={additionalSheets.map((sheet) => sheet.title).join(' · ') || undefined}
       scopeLabel={period.description}
       pending={balance.isFetching}
       createWorkbook={createWorkbook}

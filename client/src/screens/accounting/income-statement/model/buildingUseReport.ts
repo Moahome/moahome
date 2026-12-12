@@ -2,6 +2,7 @@ import type { ReportDefinition } from '@/shared/lib/excel-report';
 import { formatMonthRange } from '@/shared/lib/month-range';
 import { getIncomeStatement } from './incomeStatement';
 import type {
+  BuildingUseReportDocuments,
   IncomeRecord,
   IncomeStatementReport,
   IncomeStatementRow,
@@ -22,9 +23,12 @@ export function getBuildingUseReportDocuments(
   report: IncomeStatementReport,
   source: IncomeStatementSource,
   buildingId: string,
-  balance: { asOf: string;
-amount: bigint | null } | undefined
-): [ReportDefinition, ReportDefinition, ReportDefinition] {
+  balance: {
+    asOf: string;
+    amount: bigint | null;
+  } | undefined,
+  currentMonth: string
+): BuildingUseReportDocuments {
   const description = `${report.propertyName} ${report.buildingName} · ${formatMonthRange(report.range)}`;
   const base = {
     description,
@@ -58,15 +62,6 @@ amount: bigint | null } | undefined
       amounts: new Map(monthly.rows.map((row) => [row.id, row.amount]))
     };
   });
-  const amountColumns = ['운영수익', '운영비용', '영업외손익', '순손익'].map((label) => ({
-    label,
-    width: 18,
-    align: 'right' as const
-  }));
-  const monthColumn = {
-    label: '월',
-    width: 19
-  };
   const balanceBasis = balance ? ` · ${balance.asOf} 기준` : '';
   const accounts = report.rows.filter((row) => row.kind === 'account');
   const revenueAccounts = accounts.filter((row) => row.id.startsWith('operatingRevenue:'));
@@ -86,7 +81,7 @@ amount: bigint | null } | undefined
     : periodLabels[row.id as keyof typeof periodLabels] ?? row.label;
   const kind = (row: IncomeStatementRow) => row.kind === 'account' ? 'detail' as const : 'section' as const;
 
-  return [{
+  const period: ReportDefinition = {
     ...base,
     title: '관리비 사용내역서',
     sheet: '기간 합계',
@@ -101,7 +96,49 @@ amount: bigint | null } | undefined
       label: `현재 잔고${balanceBasis}`,
       value: balance ? balance.amount ?? '미설정' : '조회할 수 없음'
     }]
-  }, {
+  };
+
+  // 짧은 기간은 같은 항목의 월별 금액과 합계를 비교할 수 있도록 한 표에 표시합니다.
+  if (byMonth.length <= 3) {
+    const showPeriodTotal = byMonth.length > 1;
+    const amountsFor = (id: string, amount: bigint) => [
+      ...byMonth.map((month) => month.amounts.get(id) ?? BigInt(0)),
+      ...(showPeriodTotal ? [amount] : [])
+    ];
+    const inProgress = report.monthly.some((entry) => entry.month === currentMonth);
+    const note = inProgress ? `${period.note} · ${formatMonthRange({
+      startMonth: currentMonth,
+      endMonth: currentMonth
+    })} 집계 진행 중` : period.note;
+
+    return [{
+      ...period,
+      sheet: '관리비 사용내역서',
+      columns: [
+        REPORT_COLUMNS[0],
+        ...byMonth.map((entry) => ({
+          ...REPORT_COLUMNS[1],
+          label: entry.month
+        })),
+        ...(showPeriodTotal ? [period.columns[1]] : [])
+      ],
+      rows: periodRows.map((row) => [label(row), ...amountsFor(row.id, row.amount)]),
+      total: ['순손익', ...amountsFor('profit', report.profit)],
+      note
+    }];
+  }
+
+  const amountColumns = ['운영수익', '운영비용', '영업외손익', '순손익'].map((label) => ({
+    label,
+    width: 18,
+    align: 'right' as const
+  }));
+  const monthColumn = {
+    label: '월',
+    width: 19
+  };
+
+  return [period, {
     ...base,
     title: '월별 요약',
     sheet: '월별 요약',

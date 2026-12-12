@@ -2,6 +2,7 @@ import {
   expect,
   test
 } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   readFile,
   writeFile
@@ -25,6 +26,21 @@ import {
 import { closeReportPreview } from './support/reportDownload';
 
 const BASE = `/manage/${SETTLEMENT_PROPERTY}/accounting/income-statement`;
+
+async function mockCurrentBuildingBalance(page: Page) {
+  await page.route(`http://localhost:8080/api/properties/${SETTLEMENT_PROPERTY}/banking/balances/buildings/${INCOME_BUILDING_A}/current`, (route) => route.fulfill({
+    json: {
+      propertyId: SETTLEMENT_PROPERTY,
+      buildingId: INCOME_BUILDING_A,
+      asOf: '2026-09-12',
+      balance: '1001036'
+    },
+    headers: {
+      'Access-Control-Allow-Origin': 'http://localhost:3100',
+      'Access-Control-Allow-Credentials': 'true'
+    }
+  }));
+}
 
 test('기타 입금만 있는 기간에도 반영 내역에서 901 자동 매칭을 확인한다', async ({ page }) => {
   await mockSettlement(page);
@@ -272,18 +288,7 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   });
   await mockSettlement(page);
   await mockIncomeStatement(page);
-  await page.route(`http://localhost:8080/api/properties/${SETTLEMENT_PROPERTY}/banking/balances/buildings/${INCOME_BUILDING_A}/current`, (route) => route.fulfill({
-    json: {
-      propertyId: SETTLEMENT_PROPERTY,
-      buildingId: INCOME_BUILDING_A,
-      asOf: '2026-09-12',
-      balance: '1001036'
-    },
-    headers: {
-      'Access-Control-Allow-Origin': 'http://localhost:3100',
-      'Access-Control-Allow-Credentials': 'true'
-    }
-  }));
+  await mockCurrentBuildingBalance(page);
   await page.goto(BASE);
   await expect(page.getByRole('note')).toContainText('등록·확인 자료 기준');
   await expect(page.locator('rect[data-series="expense"]').first()).toHaveCSS('fill', 'rgb(244, 162, 97)');
@@ -375,6 +380,11 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
     name: '누계 손익 내역',
     exact: true
   }).getByRole('row').last()).toContainText('1,410,000');
+  await selectMonthRange(page, '2026-07', '2026-10');
+  await expect(page.getByRole('article', {
+    name: '기간 순손익 600,000원',
+    exact: true
+  })).toBeVisible();
   await page.getByRole('button', {
     name: '다운로드',
     exact: true
@@ -457,7 +467,7 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   expect(xml).toContain('2026-09-12');
   expect(xml).toContain('월별 상세');
   expect(xml).toContain('월 순손익');
-  expect(xml).toContain('270000');
+  expect(xml).toContain('600000');
   expect(xml).not.toContain('4760000');
   await modal.getByRole('radio', {
     name: 'PDF',
@@ -488,12 +498,18 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
     useSystemFonts: false
   });
   const report = await task.promise;
-  const content = await (await report.getPage(2)).getTextContent();
-  const detailAmount = content.items.filter((item) => 'str' in item && item.str.trim() === '126,000').at(-1);
+  const pageCount = report.numPages;
+  const contents = await Promise.all(Array.from({
+    length: pageCount - 1
+  }, async (_, index) => (await report.getPage(index + 2)).getTextContent()));
+  const detailAmount = contents.flatMap((content) => content.items).filter((item) => 'str' in item && item.str.trim() === '126,000').at(-1);
   expect(detailAmount && 'height' in detailAmount ? detailAmount.height : 0).toBeCloseTo(14, 1);
-  const labels = content.items.map((item) => 'str' in item ? item.str.trim() : '');
-  expect(labels.filter((label) => label === '항목')).toHaveLength(1);
-  expect(labels.filter((label) => label === '금액')).toHaveLength(1);
+  const labelsByPage = contents.map((content) => content.items.map((item) => 'str' in item ? item.str.trim() : ''));
+  for (const labels of labelsByPage) {
+    expect(labels.filter((label) => label === '항목')).toHaveLength(1);
+    expect(labels.filter((label) => label === '금액')).toHaveLength(1);
+  }
+  const labels = labelsByPage.flat();
   expect(labels.filter((label) => label === '집계 진행 중')).toHaveLength(1);
   const pageText = labels.filter(Boolean).join(' ');
   expect(pageText).toContain('2026년 9월 집계 진행 중');
@@ -524,12 +540,86 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   }).click();
   const images = await imageReady;
   const zip = unzipSync(new Uint8Array(await readFile((await images.path())!)));
-  expect(Object.keys(zip)).toHaveLength(2);
+  expect(Object.keys(zip)).toHaveLength(pageCount);
   for (const [index, bytes] of Object.values(zip).entries()) {
     expect(Array.from(bytes.subarray(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
     await writeFile(testInfo.outputPath(`income-image-${index + 1}.png`), bytes);
   }
   await closeReportPreview(page);
+});
+
+test('모바일 동별 3개월 다운로드는 월별 금액과 기간 합계를 한 표로 저장한다', async ({ page }) => {
+  await page.setViewportSize({
+    width: 390,
+    height: 900
+  });
+  await mockSettlement(page);
+  await mockIncomeStatement(page);
+  await mockCurrentBuildingBalance(page);
+  await page.goto(`${BASE}?startMonth=2026-07&endMonth=2026-09&building=${INCOME_BUILDING_A}`);
+  await page.getByRole('button', {
+    name: '다운로드',
+    exact: true
+  }).click();
+  const preview = page.getByRole('region', {
+    name: '관리비 사용내역서',
+    exact: true
+  });
+  await expect(preview.getByRole('img', {
+    name: 'PDF 1페이지 미리보기',
+    exact: true
+  })).toBeVisible();
+  const pdfReady = page.waitForEvent('download');
+  await preview.getByRole('button', {
+    name: 'PDF 다운로드',
+    exact: true
+  }).click();
+  const pdf = await pdfReady;
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({
+    data: new Uint8Array(await readFile((await pdf.path())!)),
+    useSystemFonts: false
+  });
+  const report = await task.promise;
+  expect(report.numPages).toBe(1);
+  const content = await (await report.getPage(1)).getTextContent();
+  const labels = content.items.map((item) => 'str' in item ? item.str.trim() : '').filter(Boolean);
+  expect(labels.join(' ')).toContain('항목 2026년 7월 2026년 8월 2026년 9월 기간 합계');
+  expect(labels.join(' ')).toContain('순손익 144,000 144,000 126,000 414,000');
+  expect(labels).toContain('1,001,036원');
+  await task.destroy();
+
+  await preview.getByRole('radio', {
+    name: 'Excel',
+    exact: true
+  }).check();
+  const tables = preview.getByRole('table');
+  await expect(tables).toHaveCount(1);
+  await expect(tables.getByRole('columnheader')).toHaveText(['항목', '2026년 7월', '2026년 8월', '2026년 9월', '기간 합계']);
+  await expect(tables.getByRole('row').last()).toContainText('414,000원');
+  const excelReady = page.waitForEvent('download');
+  await preview.getByRole('button', {
+    name: 'Excel 다운로드',
+    exact: true
+  }).click();
+  const excel = await excelReady;
+  const workbook = unzipSync(new Uint8Array(await readFile((await excel.path())!)));
+  expect(Object.keys(workbook).filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))).toHaveLength(1);
+
+  await preview.getByRole('radio', {
+    name: '이미지 (PNG)',
+    exact: true
+  }).check();
+  await expect(preview.getByRole('img', {
+    name: '이미지 1페이지 미리보기',
+    exact: true
+  })).toBeVisible();
+  const imageReady = page.waitForEvent('download');
+  await preview.getByRole('button', {
+    name: '이미지 다운로드',
+    exact: true
+  }).click();
+  expect((await imageReady).suggestedFilename()).toMatch(/\.png$/);
 });
 
 test.describe('손익 모바일 반응형', () => {
