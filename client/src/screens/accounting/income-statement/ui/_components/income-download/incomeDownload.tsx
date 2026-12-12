@@ -36,7 +36,6 @@ export function IncomeDownload({
     <ReportDownload
       presentation={presentation}
       title={`${report.propertyName} 손익계산서${report.isExample ? ' (예시)' : ''}`}
-      description={report.isExample ? '예시 데이터로 구성한 손익계산서입니다.' : report.notice}
       filename={`${report.propertyName}_손익계산서${report.isExample ? '_예시' : ''}_${report.range.startMonth}_${report.range.endMonth}_${report.buildingName}_${cumulative ? '누계' : '월별'}`.replace(/[\\/:*?"<>|]/g, '_')}
       sourceKey={`${report.range.startMonth}:${report.range.endMonth}:${report.buildingName}:${cumulative}`}
       documents={documents}

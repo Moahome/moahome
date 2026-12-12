@@ -195,7 +195,6 @@ export function ResidentExportPreview({
   return (
     <DownloadLayout
       title={'엑셀 다운로드'}
-      description={`주민명·연락처·${unitColumnLabel}를 확인하고 다운로드하세요.`}
       presentation={presentation}
       closeLabel={'엑셀 다운로드 닫기'}
       busy={busy}

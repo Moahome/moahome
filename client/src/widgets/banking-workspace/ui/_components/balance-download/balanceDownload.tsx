@@ -72,7 +72,6 @@ onClose: () => void;
     <ReportDownload
       presentation={presentation}
       title={`${period} 동별 입출금 내역`}
-      description={'선택한 기간의 동별 입금·지출과 잔액을 확인하고 내려받으세요.'}
       filename={`${propertyFilename}_동별입출금내역_${filenamePeriod}${suffix ? `_${suffix}` : ''}`}
       sourceKey={`${data.generatedAt}:${startMonth}:${data.month}:${buildingId}:${accountId}:${accountBalances.dataUpdatedAt}`}
       documents={[document]}

@@ -705,6 +705,8 @@ for (const width of [1440]) {
       exact: true
     }).click();
     const modal = reportPreview(page);
+    await expect(modal.locator('header').getByRole('heading')).toHaveText('2026년 10월 월별 정산 종합보고서');
+    await expect(modal.locator('header p')).toHaveCount(0);
     await expect(modal.getByRole('combobox', {
       name: '조회 동',
       exact: true
@@ -725,7 +727,10 @@ for (const width of [1440]) {
     await expect(first).toBeVisible({
       timeout: 30000
     });
-    const bounds = await first.boundingBox();
+    const bounds = await modal.getByRole('region', {
+      name: '문서 페이지 보기',
+      exact: true
+    }).boundingBox();
     const next = modal.getByRole('button', {
       name: 'PDF 다음 페이지',
       exact: true
@@ -777,7 +782,10 @@ for (const width of [1440]) {
       timeout: 30000
     });
     await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(1000);
-    const imageBounds = await image.boundingBox();
+    const imageBounds = await modal.getByRole('region', {
+      name: '문서 페이지 보기',
+      exact: true
+    }).boundingBox();
     const imageButtonBounds = await modal.getByRole('button', {
       name: '이미지 다음 페이지',
       exact: true

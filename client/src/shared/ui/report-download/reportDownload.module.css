@@ -1,5 +1,17 @@
 .content {
   min-width: 0;
+
+  &[data-fill-preview='true'] {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    min-height: 0;
+
+    .body { flex: 1; min-height: 0; }
+    .body > section { height: 100%; }
+  }
+  > .formats:last-child,
+  > .filters:last-child { margin-bottom: 0; }
   .formats {
     display: grid;
     flex-shrink: 0;
