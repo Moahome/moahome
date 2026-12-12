@@ -457,6 +457,10 @@ test.describe('손익 모바일 반응형', () => {
       height: 900
     });
     await page.goto(BASE);
+    const download = page.getByRole('button', {
+      name: '다운로드',
+      exact: true
+    });
     for (const width of [375, 360, 320, 768]) {
       await page.setViewportSize({
         width,
@@ -468,6 +472,13 @@ test.describe('손익 모바일 반응형', () => {
         level: 1
       })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width < 768) {
+        const notice = (await page.getByRole('note').boundingBox())!;
+        expect(await download.boundingBox()).toMatchObject({
+          x: notice.x,
+          width: notice.width
+        });
+      }
     }
     await page.setViewportSize({
       width: 375,
@@ -479,10 +490,7 @@ test.describe('손익 모바일 반응형', () => {
     const tooltip = (await page.getByRole('tooltip').boundingBox())!;
     expect(tooltip.x).toBeGreaterThanOrEqual(0);
     expect(tooltip.x + tooltip.width).toBeLessThanOrEqual(375);
-    await page.getByRole('button', {
-      name: '다운로드',
-      exact: true
-    }).click();
+    await download.click();
     await expect(page).toHaveURL(/income-statement\/download/);
     await expect(page.getByRole('region', {
       name: '테스트 관리대상 손익계산서',
@@ -499,10 +507,7 @@ test.describe('손익 모바일 반응형', () => {
     await expect(page.getByText('첫 부과월 이전의 기간입니다.', {
       exact: true
     })).toBeVisible();
-    await expect(page.getByRole('button', {
-      name: '다운로드',
-      exact: true
-    })).toBeDisabled();
+    await expect(download).toBeDisabled();
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 });

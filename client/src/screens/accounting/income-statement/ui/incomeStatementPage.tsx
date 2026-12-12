@@ -283,6 +283,7 @@ export function IncomeStatementPage({
         className={styles.header}
         actions={(
           <Button
+            className={styles['download-button']}
             variant={'outline'}
             disabled={!report}
             leadingIcon={(
