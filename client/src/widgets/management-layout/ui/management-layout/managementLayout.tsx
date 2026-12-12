@@ -18,6 +18,7 @@ import { RequestError } from '@/shared/ui/server-connection-error';
 import { usePreservedWorkspace } from '@/shared/lib/preserved-workspace';
 import { FloatingCalculator } from '@/shared/ui/amount-calculator';
 import { ManagementAccessState } from '../_components/management-access-state/managementAccessState';
+import { getActiveManagementGroup } from '../_utils/activeManagementGroup';
 import { ManagementNavigation } from '../management-navigation/managementNavigation';
 import styles from './managementLayout.module.css';
 
@@ -37,6 +38,20 @@ export function ManagementLayout({
 }) {
   const session = useSession();
   const pathname = usePathname();
+  const activeGroup = getActiveManagementGroup(propertyId, pathname);
+  const [navigation, setNavigation] = useState(() => ({
+    activeGroup,
+    expandedGroups: activeGroup ? [activeGroup] : []
+  }));
+  // 접근 재확인으로 화면이 다시 열려도 같은 관리대상에서 펼친 PC 메뉴를 보존합니다.
+  if (navigation.activeGroup !== activeGroup) {
+    setNavigation({
+      activeGroup,
+      expandedGroups: activeGroup && !navigation.expandedGroups.includes(activeGroup)
+        ? [...navigation.expandedGroups, activeGroup]
+        : navigation.expandedGroups
+    });
+  }
   const property = usePropertyAccessGuard({
     userId: session.data?.id,
     propertyId,
@@ -79,6 +94,21 @@ export function ManagementLayout({
     };
   }, []);
 
+  /** 사용자 조작으로 여러 그룹을 독립적으로 열고 닫습니다. */
+  function changeGroupExpansion(group: string, expanded: boolean) {
+    setNavigation((previous) => {
+      if (previous.expandedGroups.includes(group) === expanded)
+        return previous;
+
+      return {
+        ...previous,
+        expandedGroups: expanded
+          ? [...previous.expandedGroups, group]
+          : previous.expandedGroups.filter((value) => value !== group)
+      };
+    });
+  }
+
   let content;
   if (!isPropertyId(propertyId)) {
     content = (
@@ -112,6 +142,8 @@ export function ManagementLayout({
             key={`${session.data.id}:${propertyId}`}
             propertyId={propertyId}
             header={header}
+            expandedGroups={navigation.expandedGroups}
+            onGroupExpansionChange={changeGroupExpansion}
           >
             {children}
           </ManagementFrame>
@@ -178,10 +210,14 @@ export function ManagementLayout({
 function ManagementFrame({
   propertyId,
   header,
+  expandedGroups,
+  onGroupExpansionChange,
   children,
 }: {
   propertyId: string;
   header: (slots: HeaderSlots) => ReactNode;
+  expandedGroups: readonly string[];
+  onGroupExpansionChange: (group: string, expanded: boolean) => void;
   children: ReactNode;
 }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -216,6 +252,8 @@ function ManagementFrame({
           <ManagementNavigation
             propertyId={propertyId}
             collapsed={sidebarCollapsed}
+            expandedGroups={expandedGroups}
+            onGroupExpansionChange={onGroupExpansionChange}
             onToggle={() => setSidebarCollapsed((previous) => !previous)}
             onExpand={() => setSidebarCollapsed(false)}
           />
