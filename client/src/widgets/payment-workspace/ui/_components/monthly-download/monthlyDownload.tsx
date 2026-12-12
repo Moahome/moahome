@@ -132,7 +132,6 @@ presentation: 'modal' | 'page' }) {
     <ReportDownload
       presentation={presentation}
       title={`${formatMonthRange(range)} 월별 수납 현황`}
-      description={selectionLabel ? '선택한 월별 내역과 해당 합계를 확인하고 내려받으세요.' : '현재 조회 조건의 전체 세대를 확인하고 내려받으세요.'}
       filename={filename}
       sourceKey={JSON.stringify([MONTHLY_REPORT_LAYOUT_VERSION, data.propertyId, range, data.generatedAt, data.filters, data.selectedRowKeys])}
       documents={[document]}

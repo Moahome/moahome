@@ -8,6 +8,7 @@ import {
 } from '../src/screens/accounting/income-statement/model/incomeStatement';
 import { createIncomeStatementExample } from './support/incomeExample';
 import { getIncomeReportDocuments } from '../src/screens/accounting/income-statement/model/incomeStatementReport';
+import { getBuildingUseReportDocuments } from '../src/screens/accounting/income-statement/model/buildingUseReport';
 import { createReportWorkbook } from '../src/shared/lib/excel-report';
 import {
   strFromU8,
@@ -42,6 +43,60 @@ test('기간 경계·동별 합계·조회 시작 월부터의 누계를 같은 
   expect(getIncomeTrend(all, true)[0]).toEqual(all.monthly[0]);
   expect(getIncomeTrend(all, true).at(-1)?.profit).toBe(all.profit);
   expect(getIncomeReportDocuments(all, true)[1].rows.at(-1)?.[3]).toBe(all.profit);
+});
+
+test('동별 사용내역은 여러 해의 월을 고정 열에 표시하고 실잔고 0과 월 금액 0을 유지한다', () => {
+  const source = createIncomeStatementExample();
+  const range = {
+    startMonth: '2025-11',
+    endMonth: '2026-10'
+  };
+  source.availableRange = range;
+  const buildingId = 'example-a';
+  const report = getIncomeStatement(source, range, buildingId)!;
+  const [period, monthly, detail] = getBuildingUseReportDocuments(report, source, buildingId, {
+    asOf: '2026-12-12',
+    amount: BigInt(0)
+  }, '2026-12');
+  expect(period.summary[0]).toEqual({
+    label: '현재 잔고 · 2026-12-12 기준',
+    value: BigInt(0)
+  });
+  expect(period.total).toEqual(['기간 순손익', report.profit]);
+  expect(monthly?.columns).toHaveLength(5);
+  expect(monthly?.rows).toHaveLength(12);
+  expect(monthly?.rows[0]).toEqual(['2025년 11월', BigInt(0), BigInt(0), BigInt(0), BigInt(0)]);
+  expect(monthly?.rows.at(-1)?.[0]).toBe('2026년 10월');
+  expect(detail?.rows.filter((row) => row[0] === '2025년 11월').every((row) => row[2] === BigInt(0))).toBe(true);
+});
+
+test('동별 사용내역은 1~3개월을 한 표에 비교하고 4개월부터 월별 상세를 제공한다', () => {
+  const source = createIncomeStatementExample();
+  const buildingId = 'example-a';
+  source.records = source.records.filter((record) => !(record.accountId === 'cleaning' && record.buildingId === buildingId && record.month === '2026-07'));
+  const monthLabels = ['2026년 7월', '2026년 8월', '2026년 9월'];
+  for (const [index, endMonth] of ['2026-07', '2026-08', '2026-09'].entries()) {
+    const report = getIncomeStatement(source, {
+      startMonth: '2026-07',
+      endMonth
+    }, buildingId)!;
+    const documents = getBuildingUseReportDocuments(report, source, buildingId, undefined, '2026-09');
+    const [period] = documents;
+    expect(documents).toHaveLength(1);
+    expect(period.columns.map((column) => column.label)).toEqual([
+      '항목', ...monthLabels.slice(0, index + 1), ...(index > 0 ? ['기간 합계'] : [])
+    ]);
+    expect(period.total).toEqual(['순손익', ...report.monthly.map((month) => month.profit), ...(index > 0 ? [report.profit] : [])]);
+    expect(period.note.includes('집계 진행 중')).toBe(index === 2);
+    if (index > 0) {
+      const cleaning = period.rows.find(([label]) => String(label).trim() === '청소비');
+      expect(cleaning?.[1]).toBe(BigInt(0));
+      expect(cleaning?.at(-1)).toBe(BigInt(108000 * index));
+    }
+  }
+  const report = getIncomeStatement(source, source.availableRange, buildingId)!;
+  const documents = getBuildingUseReportDocuments(report, source, buildingId, undefined, '2026-09');
+  expect(documents.map((document) => document.sheet)).toEqual(['기간 합계', '월별 요약', '월별 상세']);
 });
 
 test('손익 표와 다운로드는 거래 순서와 관계없이 계정 코드를 오름차순으로 표시한다', () => {

@@ -30,7 +30,6 @@ export function ReceiptDownload({
     <ReportDownload
       presentation={presentation}
       title={'전체 입금 내역 다운로드'}
-      description={document.description}
       filename={filename}
       excelDescription={'XLSX 파일'}
       pdfDescription={'A4 세로'}

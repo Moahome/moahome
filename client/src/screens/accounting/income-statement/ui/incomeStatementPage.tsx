@@ -44,6 +44,7 @@ import { ServiceIcon } from '@/shared/ui/service-icon';
 import { StateMessage } from '@/shared/ui/state-message';
 import { SummaryCard } from '@/shared/ui/summary-card';
 import { getIncomeStatement } from '../model/incomeStatement';
+import { BuildingUseDownload } from './_components/income-download/buildingUseDownload';
 import { IncomeDownload } from './_components/income-download/incomeDownload';
 import { IncomeTrend } from './_components/income-trend/incomeTrend';
 import styles from './incomeStatementPage.module.css';
@@ -283,6 +284,7 @@ export function IncomeStatementPage({
         className={styles.header}
         actions={(
           <Button
+            className={styles['download-button']}
             variant={'outline'}
             disabled={!report}
             leadingIcon={(
@@ -291,11 +293,20 @@ export function IncomeStatementPage({
               />
             )}
             onClick={() => {
-              if (!report)
+              if (!report || !data)
                 return;
               openDownload({
                 pageHref: `${base}/download?${search.toString()}`,
-                render: (presentation, onClose) => (
+                render: (presentation, onClose) => buildingId ? (
+                  <BuildingUseDownload
+                    propertyId={propertyId}
+                    buildingId={buildingId}
+                    report={report}
+                    source={data}
+                    presentation={presentation}
+                    onClose={onClose}
+                  />
+                ) : (
                   <IncomeDownload
                     report={report}
                     cumulative={cumulative}

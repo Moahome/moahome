@@ -29,7 +29,6 @@
     top: var(--header-height);
     height: calc(100dvh - var(--header-height));
     min-height: 0;
-    border-right: 1px solid var(--border);
   }
 
   .workspace {

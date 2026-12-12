@@ -44,10 +44,20 @@ test('PNG 미리보기 자체가 열리지 않아도 공통 그림과 재시도�
     name: '다시 시도',
     exact: true
   }).click();
-  await expect(preview.getByRole('img', {
+  const image = preview.getByRole('img', {
     name: '이미지 1페이지 미리보기',
     exact: true
+  });
+  await expect(image).toBeVisible();
+  const originalWidth = (await image.boundingBox())!.width;
+  await preview.getByRole('button', {
+    name: '확대',
+    exact: true
+  }).click();
+  await expect(preview.getByText('125%', {
+    exact: true
   })).toBeVisible();
+  expect((await image.boundingBox())!.width).toBeGreaterThan(originalWidth);
 });
 
 test('모바일 다운로드는 실제 이전 조회로 복귀하고 새로고침·직접 접근에서 선택 범위를 넓히지 않는다', async ({ page }) => {
@@ -146,11 +156,22 @@ test('한 장 PDF의 그리기 실패도 공통 그림과 같은 페이지 재�
     name: '다시 시도',
     exact: true
   }).click();
-  await expect(preview.getByRole('img', {
+  const pdfPage = preview.getByRole('img', {
     name: 'PDF 1페이지 미리보기',
     exact: true
-  })).toBeVisible();
+  });
+  await expect(pdfPage).toBeVisible();
   await expect(preview.getByText(/^A4 가로 ·/)).toBeVisible();
+  const originalWidth = (await pdfPage.boundingBox())!.width;
+  await preview.getByRole('button', {
+    name: '확대',
+    exact: true
+  }).click();
+  await expect(preview.getByText('125%', {
+    exact: true
+  })).toBeVisible();
+  expect((await pdfPage.boundingBox())!.width).toBeGreaterThan(originalWidth);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 // PC 모달과 모바일 페이지는 유지하고 같은 모바일 배치의 중간 폭 반복은 제외합니다.

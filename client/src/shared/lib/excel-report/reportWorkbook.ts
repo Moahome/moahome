@@ -72,6 +72,8 @@ function getAmountColor(value: ReportValue, highlightNegative: boolean, fallback
 
 /** 계층형 표의 세부 행은 흰색으로 두어 파란 대분류와 구분하고 일반 목록은 기존 교차 배경을 사용합니다. */
 function getRowBackground(index: number, rowKinds?: ReportDefinition['rowKinds']) {
+  if (rowKinds?.[index] === 'total')
+    return COLORS.total;
   if (rowKinds)
     return rowKinds[index] === 'section' ? COLORS.heading : COLORS.white;
 
@@ -97,7 +99,7 @@ function table(columns: readonly ReportColumn[], rows: readonly (readonly Report
     ...rows.map((row, index) => columns.map((column, columnIndex) => cell(row[columnIndex] ?? '', {
       ...border,
       height: 42,
-      fontWeight: rowKinds?.[index] === 'section' ? 'bold' : undefined,
+      fontWeight: rowKinds?.[index] === 'section' || rowKinds?.[index] === 'total' ? 'bold' : undefined,
       align: column.align ?? 'left',
       textColor: getAmountColor(row[columnIndex] ?? '', highlightNegative, COLORS.text),
       backgroundColor: getRowBackground(index, rowKinds)

@@ -28,7 +28,6 @@ const PdfPreview = lazy(() => import('./_components/pdf-preview/pdfPreview').the
 /** 보고서 내용은 호출자가 정하고 파일 형식·실제 PDF/PNG 미리보기·저장·오류 처리를 각 보고서가 함께 사용합니다. */
 export function ReportDownload({
   title,
-  description,
   filename,
   sourceKey,
   documents,
@@ -49,7 +48,6 @@ export function ReportDownload({
   presentation?: 'modal' | 'page';
   formats?: readonly ('excel' | 'pdf' | 'image')[];
   title: string;
-description?: string;
 filename: string;
 sourceKey: string;
   documents: readonly ReportDefinition[];
@@ -68,6 +66,9 @@ onRetry?: () => void;
 onClose: () => void;
 }) {
   const [format, setFormat] = useState<'excel' | 'pdf' | 'image'>(formats[0] ?? 'excel');
+  const documentPreview = format !== 'excel';
+  const fillPreview = presentation === 'modal' && documentPreview;
+  const orientation = pdfDescription.includes('가로') ? 'landscape' : 'portrait';
   const [pdfState, setPdfState] = useState<{ key: string;
 blob: Blob } | null>(null);
   const [imageState, setImageState] = useState<{ key: string;
@@ -205,65 +206,74 @@ value: string } | null>(null);
     </>
   );
 
+  const controls = (formats.length > 1 || renderFilters) && (
+    <div
+      className={styles.content}
+    >
+      {formats.length > 1 && (
+        <fieldset
+          className={styles.formats}
+          data-format-count={formats.length}
+          disabled={busy}
+        >
+          <legend>
+            파일 형식
+          </legend>
+          {([{
+            value: 'excel',
+            label: 'Excel',
+            description: excelDescription
+          }, {
+            value: 'pdf',
+            label: 'PDF',
+            description: pdfDescription
+          }, {
+            value: 'image',
+            label: '이미지',
+            description: 'PNG 파일'
+          }] as const).filter((item) => formats.includes(item.value)).map((item) => (
+            <Radio
+              key={item.value}
+              fieldClassName={styles['format-option']}
+              name={'report-format'}
+              label={item.label}
+              aria-label={item.value === 'image' ? '이미지 (PNG)' : item.label}
+              description={item.description}
+              value={item.value}
+              checked={format === item.value}
+              onChange={() => {
+                setFormat(item.value);
+                setFailure(null);
+              }}
+              variant={'card'}
+            />
+          ))}
+        </fieldset>
+      )}
+      {renderFilters && (
+        <div
+          className={styles.filters}
+        >
+          {renderFilters(busy)}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <DownloadLayout
       title={title}
-      description={description}
       presentation={presentation}
+      controls={controls}
+      documentPreview={documentPreview}
       busy={busy}
       onClose={onClose}
       footer={footer}
     >
       <div
         className={styles.content}
+        data-fill-preview={fillPreview || undefined}
       >
-        {formats.length > 1 && (
-          <fieldset
-            className={styles.formats}
-            data-format-count={formats.length}
-            disabled={busy}
-          >
-            <legend>
-              파일 형식
-            </legend>
-            {([{
-              value: 'excel',
-              label: 'Excel',
-              description: excelDescription
-            }, {
-              value: 'pdf',
-              label: 'PDF',
-              description: pdfDescription
-            }, {
-              value: 'image',
-              label: '이미지',
-              description: 'PNG 파일'
-            }] as const).filter((item) => formats.includes(item.value)).map((item) => (
-              <Radio
-                key={item.value}
-                fieldClassName={styles['format-option']}
-                name={'report-format'}
-                label={item.label}
-                aria-label={item.value === 'image' ? '이미지 (PNG)' : item.label}
-                description={item.description}
-                value={item.value}
-                checked={format === item.value}
-                onChange={() => {
-                  setFormat(item.value);
-                  setFailure(null);
-                }}
-                variant={'card'}
-              />
-            ))}
-          </fieldset>
-        )}
-        {renderFilters && (
-          <div
-            className={styles.filters}
-          >
-            {renderFilters(busy)}
-          </div>
-        )}
         <div
           className={styles.body}
         >
@@ -412,7 +422,8 @@ value: string } | null>(null);
                   <PdfPreview
                     key={sourceKey}
                     blob={pdf}
-                    orientation={pdfDescription.includes('가로') ? 'landscape' : 'portrait'}
+                    fill={fillPreview}
+                    orientation={orientation}
                   />
                 </Suspense>
               )}
@@ -420,6 +431,8 @@ value: string } | null>(null);
                 <ImagePreview
                   key={sourceKey}
                   images={images}
+                  fill={fillPreview}
+                  orientation={orientation}
                 />
               )}
               {unavailable && !message && (

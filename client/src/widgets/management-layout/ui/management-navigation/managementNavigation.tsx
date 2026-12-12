@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { Button } from '@/shared/ui/button';
 import { ServiceIcon } from '@/shared/ui/service-icon';
 import { MANAGEMENT_NAVIGATION } from '../_constants/managementNavigation';
+import { getActiveManagementGroup } from '../_utils/activeManagementGroup';
 import { SidebarDropdown } from '../_components/management-sidebar/sidebar-dropdown/sidebarDropdown';
 import { SidebarLink } from '../_components/management-sidebar/sidebar-link/sidebarLink';
 import styles from './managementNavigation.module.css';
@@ -15,6 +16,8 @@ export function ManagementNavigation({
   onNavigate,
   variant = 'sidebar',
   collapsed = false,
+  expandedGroups,
+  onGroupExpansionChange,
   onToggle,
   onExpand,
 }: {
@@ -22,12 +25,14 @@ export function ManagementNavigation({
   onNavigate?: () => void;
   variant?: 'sidebar' | 'drawer';
   collapsed?: boolean;
+  expandedGroups?: readonly string[];
+  onGroupExpansionChange?: (group: string, expanded: boolean) => void;
   onToggle?: () => void;
   onExpand?: () => void;
 }) {
   const navigationId = useId();
   const pathname = usePathname();
-  const basePath = `/manage/${propertyId}/`;
+  const activeGroup = getActiveManagementGroup(propertyId, pathname);
   const compact = variant === 'sidebar' && collapsed;
   const toggleLabel = compact ? '사이드바 펼치기' : '사이드바 접기';
 
@@ -56,9 +61,9 @@ export function ManagementNavigation({
                       name={item.icon}
                     />
                   )}
-                  active={item.children.some((child) => pathname === basePath + child.path || pathname.startsWith(`${basePath}${child.path}/`))
-                    || (item.id === 'banking' && (pathname.startsWith(`${basePath}banking/`)
-                      || pathname.startsWith(`${basePath}payments/`)))}
+                  active={item.id === activeGroup}
+                  expanded={expandedGroups?.includes(item.id)}
+                  onExpandedChange={onGroupExpansionChange && ((expanded) => onGroupExpansionChange(item.id, expanded))}
                   collapsed={compact}
                   onExpand={onExpand}
                 >

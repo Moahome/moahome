@@ -20,6 +20,9 @@ public final class BankingBalanceResponse {
 	public record BuildingAccountBalance(UUID accountId, String startBalance, String balance) {
 	}
 
+	public record CurrentBuilding(UUID propertyId, UUID buildingId, LocalDate asOf, String balance) {
+	}
+
 	public record Entry(UUID id, UUID buildingId, LocalDate date, LocalTime time, String label, String income,
 	    String expense, UUID paymentId, UUID accountId, UUID transactionId) {
 		public Entry(UUID id, UUID buildingId, LocalDate date, LocalTime time, String label, String income,

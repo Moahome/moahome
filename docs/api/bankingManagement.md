@@ -64,6 +64,7 @@ Expense는 `{ category, note?, mode, saveAsRule, allocations }`, mode는 `EQUAL 
 | 메서드 | `/api/properties/{propertyId}/banking/balances` 아래 경로 | 요청 |
 | --- | --- | --- |
 | GET | `?month=YYYY-MM&startMonth=YYYY-MM&accountId=UUID` | 종료 월·선택 시작 월·선택 통장. startMonth 생략은 month와 같은 한 달. accountId 생략은 전체 |
+| GET | `/buildings/{buildingId}/current` | 한국 날짜 기준 해당 동의 현재 보유금 조회. 같은 공용 통장 범위를 합산 |
 | POST | `/openings` | `{ accountId, cutoffDate, buildings: [{ buildingId, amount }] }` |
 | POST | `/openings/corrections` | `{ id, accountId, cutoffDate, buildings: [{ buildingId, amount, revision }] }` |
 | POST | `/income-assignments` | `{ paymentId, buildingId }` |
@@ -79,6 +80,8 @@ Expense는 `{ category, note?, mode, saveAsRule, allocations }`, mode는 `EQUAL 
 - pending: `{ id, date, label, direction, amount }`. 아직 확정되지 않은 은행 거래입니다. 역산 시에는 조회 월 초부터 기준일까지, 이후 월에는 기준일 다음 날부터 조회 월 말까지의 미확정 거래를 함께 확인합니다.
 
 마지막 원본에 잔고가 없거나 같은 날짜의 거래 순서를 정할 수 없으면 이전 잔고를 월말 잔고로 대체하지 않고 bankBalance=null과 확인 안내를 반환합니다. 시각 없는 여러 거래와 같은 일시의 서로 다른 잔고가 이에 해당합니다. 잔고 없음은 0원이 아닙니다.
+
+동별 현재 보유금 응답은 `{ propertyId, buildingId, asOf: YYYY-MM-DD, balance: 원 단위 부호 있는 문자열|null }`입니다. 월별 조회와 같은 동 귀속과 시작 잔고를 사용해 `asOf` 당일까지 계산합니다. 동별 보유금을 계산할 근거가 없으면 null입니다. 손익 기간을 바꾸더라도 다운로드에서 사용하는 현재 보유금의 기준일은 이 응답을 따릅니다.
 
 추가 업무 오류: `INVALID_CASH_OPENING`, `INVALID_CASH_OPENING_DATE`, `CASH_OPENING_CONFLICT`, `CASH_ASSIGNMENT_CONFLICT`, `INVALID_EXTERNAL_SETTLEMENT`, `EXTERNAL_SETTLEMENT_EXCEEDED`, `EXTERNAL_SETTLEMENT_CONFLICT`. 입력 오류는 400, 상태·한도 충돌은 409이며 권한은 기존 오류를 사용합니다.
 

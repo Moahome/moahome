@@ -78,6 +78,20 @@ for (const width of [1440, 390]) {
       name: 'PDF',
       exact: true
     });
+    if (width >= 768) {
+      const dialogBody = modal.locator(':scope > div');
+      const tableViewport = dialogBody.locator(':scope > div').last();
+      await expect(tableViewport).toHaveCSS('scrollbar-width', 'none');
+      const formatY = (await pdfRadio.boundingBox())!.y;
+      const scrollPosition = await tableViewport.evaluate((viewport) => {
+        viewport.scrollTop = viewport.scrollHeight;
+
+        return viewport.scrollTop;
+      });
+      expect(scrollPosition).toBeGreaterThan(0);
+      expect((await pdfRadio.boundingBox())!.y).toBe(formatY);
+      expect(await dialogBody.evaluate((body) => body.scrollHeight <= body.clientHeight + 1)).toBe(true);
+    }
     await pdfRadio.check();
     const firstPage = modal.getByRole('img', {
       name: 'PDF 1페이지 미리보기',
@@ -86,7 +100,13 @@ for (const width of [1440, 390]) {
     await expect(firstPage).toBeVisible({
       timeout: 30000
     });
-    const pdfBounds = await firstPage.boundingBox();
+    const pdfViewport = modal.getByRole('region', {
+      name: '문서 페이지 보기',
+      exact: true
+    });
+    if (width >= 768)
+      await expect(pdfViewport).toHaveCSS('scrollbar-width', 'none');
+    const pdfBounds = await pdfViewport.boundingBox();
     const pdfNextBounds = await modal.getByRole('button', {
       name: 'PDF 다음 페이지',
       exact: true
@@ -705,7 +725,10 @@ for (const width of [1440]) {
     });
     await expect(first).toBeVisible();
     await expect.poll(() => first.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(1000);
-    const imageBounds = await first.boundingBox();
+    const imageBounds = await modal.getByRole('region', {
+      name: '문서 페이지 보기',
+      exact: true
+    }).boundingBox();
     const imageNextBounds = await modal.getByRole('button', {
       name: '이미지 다음 페이지',
       exact: true

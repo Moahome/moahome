@@ -193,14 +193,27 @@ test('브라우저 등록 기록 없이 DB 목록으로 대시보드에 이동�
     name: '관리비 부과',
     exact: true
   })).toHaveAttribute('href', `/manage/${PROPERTY_ID}/billing/monthly`);
-  await navigation.getByRole('button', {
+  const banking = navigation.getByRole('button', {
     name: '통장 관리',
     exact: true
-  }).click();
+  });
+  await banking.click();
   await expect(households).toHaveAttribute('aria-expanded', 'true');
   await expect(navigation.getByText('통장 거래 내역', {
     exact: true
   })).toBeVisible();
+  await navigation.getByRole('link', {
+    name: '세대 목록',
+    exact: true
+  }).click();
+  await expect(page).toHaveURL(`/manage/${PROPERTY_ID}/households`);
+  await expect(households).toHaveAttribute('aria-expanded', 'true');
+  await expect(banking).toHaveAttribute('aria-expanded', 'true');
+  await banking.click();
+  await dashboard.click();
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
+  await expect(households).toHaveAttribute('aria-expanded', 'true');
+  await expect(banking).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate((key) => localStorage.getItem(key), REFERENCE_KEY)).toBe(PROPERTY_ID);
 });
 

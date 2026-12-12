@@ -18,17 +18,18 @@ export const PREVIEW_MENU: readonly PreviewMenuItem[] = [
     expandable: true
   },
   {
-    icon: 'receipt',
-    label: '관리비 부과'
-  },
-  {
     icon: 'bank',
     label: '통장 관리',
     expandable: true
   },
   {
+    icon: 'receipt',
+    label: '관리비 부과'
+  },
+  {
     icon: 'closing',
-    label: '정산 / 마감'
+    label: '회계·정산',
+    expandable: true
   },
   {
     icon: 'car',

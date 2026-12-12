@@ -69,7 +69,6 @@ export function useBankingExpenseDownload({
         <ReportDownload
           presentation={presentation}
           title={'지출 내역 다운로드'}
-          description={'현재 조회 조건의 전체 지출을 확인하고 내려받으세요.'}
           filename={`모아홈_지출내역_${dateRange.startDate}_${dateRange.endDate}_${filenameScope}`}
           sourceKey={JSON.stringify([dateRange, building, search])}
           documents={[document]}

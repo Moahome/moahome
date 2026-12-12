@@ -1092,6 +1092,13 @@ for (const view of ['matching', 'monthly'] as const) {
         height: 1000
       });
       if (!matching) {
+        const card = page.getByRole('region', {
+          name: '세대별 미수금 내역',
+          exact: true
+        });
+        const cardBounds = (await card.boundingBox())!;
+        const paginationBounds = (await pagination.boundingBox())!;
+        expect(cardBounds.y + cardBounds.height - paginationBounds.y - paginationBounds.height).toBeGreaterThanOrEqual(24);
         const tabs = await page.getByRole('group', {
           name: '수납 상태'
         }).boundingBox();

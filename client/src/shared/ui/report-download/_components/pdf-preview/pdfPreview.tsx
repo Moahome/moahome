@@ -10,13 +10,16 @@ import {
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Button } from '@/shared/ui/button';
 import { ServiceIcon } from '@/shared/ui/service-icon';
+import { ReportPreviewZoom } from '../report-preview-zoom/reportPreviewZoom';
 import styles from './pdfPreview.module.css';
 
 /** 다운로드할 PDF 자체를 읽어 모바일에서도 브라우저 내장 뷰어에 의존하지 않고 출력 페이지를 보여줍니다. */
 export function PdfPreview({
   blob,
+  fill = false,
   orientation = 'portrait'
 }: { blob: Blob;
+fill?: boolean;
 orientation?: 'portrait' | 'landscape' }) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState(false);
@@ -81,66 +84,66 @@ orientation?: 'portrait' | 'landscape' }) {
       />
     );
 
-  return (
-    <div
-      className={styles.preview}
-    >
-
-      <PdfPage
-        key={page}
-        document={document}
-        page={page}
-      />
-      <div
-        className={styles.toolbar}
+  const pageLabel = `${orientation === 'landscape' ? 'A4 가로' : 'A4 세로'} · ${page} / ${document.numPages}페이지`;
+  const pagePreview = (
+    <PdfPage
+      key={page}
+      document={document}
+      page={page}
+      scale={fill ? 3 : 2}
+    />
+  );
+  const navigation = (
+    <div>
+      <Button
+        variant={'outline'}
+        size={'sm'}
+        iconOnly
+        aria-label={'PDF 이전 페이지'}
+        disabled={page === 1}
+        onClick={() => setPage(page - 1)}
       >
-        <span>
-          {orientation === 'landscape' ? 'A4 가로' : 'A4 세로'}
-          {' · '}
-          {page}
-          {' '}
-          /
-          {document.numPages}
-          페이지
-        </span>
-        <div>
-          <Button
-            variant={'outline'}
-            size={'sm'}
-            iconOnly
-            aria-label={'PDF 이전 페이지'}
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            <ServiceIcon
-              name={'chevron'}
-              direction={'left'}
-            />
-          </Button>
-          <Button
-            variant={'outline'}
-            size={'sm'}
-            iconOnly
-            aria-label={'PDF 다음 페이지'}
-            disabled={page === document.numPages}
-            onClick={() => setPage(page + 1)}
-          >
-            <ServiceIcon
-              name={'chevron'}
-            />
-          </Button>
-        </div>
-      </div>
+        <ServiceIcon
+          name={'chevron'}
+          direction={'left'}
+        />
+      </Button>
+      <Button
+        variant={'outline'}
+        size={'sm'}
+        iconOnly
+        aria-label={'PDF 다음 페이지'}
+        disabled={page === document.numPages}
+        onClick={() => setPage(page + 1)}
+      >
+        <ServiceIcon
+          name={'chevron'}
+        />
+      </Button>
     </div>
+  );
+
+  return (
+    <ReportPreviewZoom
+      page={page}
+      pageLabel={pageLabel}
+      navigation={navigation}
+      fill={fill}
+      orientation={orientation}
+    >
+      {pagePreview}
+    </ReportPreviewZoom>
   );
 }
 
 /** 페이지 전환·닫기 시 진행 중인 캔버스 작업을 취소해 이전 페이지가 새 화면을 덮어쓰지 않게 합니다. */
 function PdfPage({
   document,
-  page
+  page,
+  scale
 }: { document: PDFDocumentProxy;
-page: number }) {
+page: number;
+scale: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -152,7 +155,7 @@ page: number }) {
       if (!active || !canvas.current)
         return;
       const viewport = pdfPage.getViewport({
-        scale: 1.5
+        scale
       });
       canvas.current.width = Math.ceil(viewport.width);
       canvas.current.height = Math.ceil(viewport.height);
@@ -172,7 +175,7 @@ page: number }) {
       active = false;
       task?.cancel();
     };
-  }, [document, page, retry]);
+  }, [document, page, scale, retry]);
 
   return (
     <div

@@ -1,6 +1,9 @@
+import type { ReportDefinition } from '@/shared/lib/excel-report';
 import type { MonthRange } from '@/shared/lib/month-range';
 
 export type IncomeGroup = 'operatingRevenue' | 'operatingExpense' | 'otherRevenue' | 'otherExpense';
+
+export type BuildingUseReportDocuments = [ReportDefinition] | [ReportDefinition, ReportDefinition, ReportDefinition];
 
 export interface IncomeRecord {
   id: string;

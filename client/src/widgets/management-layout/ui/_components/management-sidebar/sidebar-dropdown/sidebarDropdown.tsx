@@ -16,6 +16,8 @@ export function SidebarDropdown({
   active,
   children,
   collapsed = false,
+  expanded,
+  onExpandedChange,
   onExpand,
 }: {
   label: string;
@@ -23,6 +25,8 @@ export function SidebarDropdown({
   active: boolean;
   children: ReactNode;
   collapsed?: boolean;
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
   onExpand?: () => void;
 }) {
   const contentId = useId();
@@ -31,28 +35,26 @@ export function SidebarDropdown({
     open: active
   });
   // 경로가 바뀔 때에만 현재 그룹을 열고 사용자가 펼친 다른 그룹의 상태는 유지합니다.
-  if (expansion.active !== active) {
+  if (expanded === undefined && expansion.active !== active) {
     setExpansion({
       active,
       open: active || expansion.open
     });
   }
-  const open = !collapsed && expansion.open;
+  const open = !collapsed && (expanded ?? expansion.open);
 
   /** 접힌 사이드바의 그룹을 누르면 전체 메뉴와 해당 하위 목록을 함께 펼칩니다. */
   function toggleGroup() {
-    if (collapsed) {
+    if (collapsed)
       onExpand?.();
-      setExpansion((previous) => ({
-        ...previous,
-        open: true
-      }));
+    if (onExpandedChange) {
+      onExpandedChange(!open);
 
       return;
     }
     setExpansion((previous) => ({
       ...previous,
-      open: !previous.open
+      open: !open
     }));
   }
 
