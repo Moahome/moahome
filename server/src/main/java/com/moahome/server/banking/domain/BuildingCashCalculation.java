@@ -22,7 +22,13 @@ public final class BuildingCashCalculation {
 	/** 기초는 시작 월 직전 마감, 입출금은 기간 합계, 기말은 종료 월 마감으로 계산해 잔액을 월마다 중복 합산하지 않습니다. */
 	public static Result calculate(BigDecimal opening, LocalDate cutoff, YearMonth startMonth, YearMonth endMonth,
 	    List<Movement> movements) {
-		LocalDate start = startMonth.atDay(1), end = endMonth.atEndOfMonth();
+		return calculate(opening, cutoff, startMonth, endMonth.atEndOfMonth(), movements);
+	}
+
+	/** 현재 잔고는 오늘까지의 거래로 계산하고 월별 보고서는 기존 월말 기준을 사용합니다. */
+	public static Result calculate(BigDecimal opening, LocalDate cutoff, YearMonth startMonth, LocalDate end,
+	    List<Movement> movements) {
+		LocalDate start = startMonth.atDay(1);
 		BigDecimal income = BigDecimal.ZERO, expense = BigDecimal.ZERO;
 		for (var movement : movements) {
 			if (movement.date().isBefore(start) || movement.date().isAfter(end))

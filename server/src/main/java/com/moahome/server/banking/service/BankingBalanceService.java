@@ -225,9 +225,25 @@ public class BankingBalanceService {
 		requireManagementAccess(user, property);
 		YearMonth startMonth = BillingCalendar.parseMonth(rawStartMonth);
 		YearMonth month = BillingCalendar.parseMonth(rawMonth);
+		return workspaceThrough(property, startMonth, month.atEndOfMonth(), accountId);
+	}
+
+	/** 통장별 동 보유금 계산을 재사용하고, 기준 잔고가 없는 동은 금액 없이 반환합니다. */
+	public BankingBalanceResponse.CurrentBuilding currentBuilding(UUID user, UUID property, UUID buildingId) {
+		requireManagementAccess(user, property);
+		LocalDate asOf = today();
+		var workspace = workspaceThrough(property, YearMonth.from(asOf), asOf, null);
+		String balance = workspace.buildings().stream().filter(building -> building.id().equals(buildingId))
+		    .findFirst().map(BankingBalanceResponse.Building::balance).orElse(null);
+		return new BankingBalanceResponse.CurrentBuilding(property, buildingId, asOf, balance);
+	}
+
+	/** 월말과 오늘 잔고에 같은 계좌 선택·동 귀속·기준값 규칙을 사용합니다. */
+	private BankingBalanceResponse.Workspace workspaceThrough(UUID property, YearMonth startMonth,
+	    LocalDate end, UUID accountId) {
+		YearMonth month = YearMonth.from(end);
 		if (startMonth.isAfter(month))
 			throw new BankingException("INVALID_BALANCE_PERIOD");
-		LocalDate end = month.atEndOfMonth();
 		List<BankAccount> common = accounts.findByPropertyIdAndDeletedAtIsNull(property).stream()
 		    .filter(a -> a.getBuildingId() == null).toList();
 		if (common.stream().filter(a -> a.isPrimary() && a.getStatus() == BankAccountStatus.ACTIVE).count() != 1
@@ -529,7 +545,7 @@ public class BankingBalanceService {
 				        new BigDecimal(e.expense())))
 				    .toList();
 				var totals = BuildingCashCalculation.calculate(opening == null ? BigDecimal.ZERO : opening.getAmount(),
-				    cutoff == null ? end : cutoff, startMonth, month, movements);
+				    cutoff == null ? end : cutoff, startMonth, end, movements);
 				complete = opening != null;
 				startBalance = totals.start();
 				incomeTotal = totals.income();
@@ -551,7 +567,7 @@ public class BankingBalanceService {
 					    .toList();
 					var totals = BuildingCashCalculation.calculate(
 					    opening == null ? BigDecimal.ZERO : opening.getAmount(),
-					    opening == null ? end : opening.getCutoffDate(), startMonth, month, movements);
+					    opening == null ? end : opening.getCutoffDate(), startMonth, end, movements);
 					// 같은 계산 결과를 계좌 필터에도 제공해 전체 동 잔액을 개별 계좌 잔액으로 잘못 출력하지 않습니다.
 					accountBalances.add(new BankingBalanceResponse.BuildingAccountBalance(account.getId(),
 					    opening == null ? null : amount(totals.start()),
@@ -693,11 +709,11 @@ public class BankingBalanceService {
 		                .toList())
 		        : null;
 		var currentProperty = properties.findById(property).orElseThrow();
-		return new BankingBalanceResponse.Workspace(property, rawMonth, cutoff, confirmedBalance, confirmedAsOf, result,
+		return new BankingBalanceResponse.Workspace(property, month.toString(), cutoff, confirmedBalance, confirmedAsOf, result,
 		    entries.stream().filter(e -> !e.date().isBefore(startMonth.atDay(1)) && !e.date().isAfter(end)).toList(), external, income, pending,
 		    accountBalances, selectedAccountId, legacyOpening,
 		    corrections.deadline(currentProperty),
-		    corrections.allowed(currentProperty), rawStartMonth);
+		    corrections.allowed(currentProperty), startMonth.toString());
 	}
 
 	/** 실제 확인값과 계산값이 충돌해도 어느 쪽의 남은 돈도 숨기지 않고, 근거가 없으면 미확인으로 남깁니다. */

@@ -67,6 +67,16 @@ class BuildingCashCalculationTest {
 	}
 
 	@Test
+	void currentDayIncludesTodayButExcludesLaterMovementsInTheMonth() {
+		var result = BuildingCashCalculation.calculate(new BigDecimal("100000"), LocalDate.of(2026, 11, 30),
+		    YearMonth.of(2026, 12), LocalDate.of(2026, 12, 12),
+		    List.of(move("2026-12-12", "0", "20000"), move("2026-12-13", "70000", "0")));
+		assertThat(result.income()).isEqualByComparingTo("0");
+		assertThat(result.expense()).isEqualByComparingTo("20000");
+		assertThat(result.balance()).isEqualByComparingTo("80000");
+	}
+
+	@Test
 	void rangeCanReverseAcrossTheOpeningDateAndIncludeLeapDay() {
 		var result = BuildingCashCalculation.calculate(new BigDecimal("1000"), LocalDate.of(2024, 3, 15),
 		    YearMonth.of(2023, 12), YearMonth.of(2024, 2),

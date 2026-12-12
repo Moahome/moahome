@@ -44,6 +44,14 @@ public class BankingBalanceController {
 		    .body(billingStart.preview(UUID.fromString(user.userId()), propertyId, accountId, cutoffDate));
 	}
 
+	/** 동별 사용내역서의 현재 보유금은 같은 관리대상 권한과 한국 날짜를 기준으로 조회합니다. */
+	@GetMapping("/buildings/{buildingId}/current")
+	public ResponseEntity<BankingBalanceResponse.CurrentBuilding> currentBuilding(@AuthenticationPrincipal AuthPrincipal user,
+	    @PathVariable UUID propertyId, @PathVariable UUID buildingId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+		    .body(service.currentBuilding(UUID.fromString(user.userId()), propertyId, buildingId));
+	}
+
 	@GetMapping
 	public ResponseEntity<BankingBalanceResponse.Workspace> workspace(@AuthenticationPrincipal AuthPrincipal user,
 	    @PathVariable UUID propertyId, @RequestParam String month, @RequestParam(required = false) UUID accountId,
