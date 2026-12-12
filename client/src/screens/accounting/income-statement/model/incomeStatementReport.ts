@@ -219,7 +219,7 @@ export async function createIncomeReportPdf(report: IncomeStatementReport, cumul
     },
     didDrawPage(data) {
       if (data.pageNumber > 1)
-        header('손익계산서 (계속)');
+        header('손익계산서');
     }
   });
 
@@ -230,7 +230,7 @@ export async function createIncomeReportPdf(report: IncomeStatementReport, cumul
   for (let offset = 0; offset < trend.length; offset += 8) {
     if (offset > 0) {
       pdf.addPage();
-      header(cumulative ? '기간 누계 손익 (계속)' : '월별 손익 추이 (계속)');
+      header(cumulative ? '기간 누계 손익' : '월별 손익 추이');
     }
     const rows = trend.slice(offset, offset + 8);
     const values = rows.flatMap((row) => [row.revenue, row.expense, row.profit]);
@@ -369,7 +369,7 @@ export async function createIncomeReportPdf(report: IncomeStatementReport, cumul
       },
       didDrawPage(data) {
         if (data.pageNumber > 1)
-          header('회계 확인 필요 (계속)');
+          header('회계 확인 필요');
       },
       didParseCell(data) {
         if (data.section === 'body' && data.column.index === 1 && BigInt(report.issues[data.row.index].amount) < BigInt(0))

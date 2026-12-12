@@ -272,6 +272,18 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   });
   await mockSettlement(page);
   await mockIncomeStatement(page);
+  await page.route(`http://localhost:8080/api/properties/${SETTLEMENT_PROPERTY}/banking/balances/buildings/${INCOME_BUILDING_A}/current`, (route) => route.fulfill({
+    json: {
+      propertyId: SETTLEMENT_PROPERTY,
+      buildingId: INCOME_BUILDING_A,
+      asOf: '2026-09-12',
+      balance: '1001036'
+    },
+    headers: {
+      'Access-Control-Allow-Origin': 'http://localhost:3100',
+      'Access-Control-Allow-Credentials': 'true'
+    }
+  }));
   await page.goto(BASE);
   await expect(page.getByRole('note')).toContainText('등록·확인 자료 기준');
   await expect(page.locator('rect[data-series="expense"]').first()).toHaveCSS('fill', 'rgb(244, 162, 97)');
@@ -368,16 +380,63 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
     exact: true
   }).click();
   const modal = page.getByRole('dialog', {
-    name: '테스트 관리대상 손익계산서',
+    name: '관리비 사용내역서',
     exact: true
   });
   await expect(modal).toBeVisible();
+  const previewBody = modal.locator(':scope > div');
+  const firstPdfPage = modal.getByRole('img', {
+    name: 'PDF 1페이지 미리보기',
+    exact: true
+  });
+  await expect(firstPdfPage).toBeVisible();
+  const normalWidth = (await firstPdfPage.boundingBox())!.width;
+  await modal.getByRole('button', {
+    name: '확대',
+    exact: true
+  }).click();
+  await expect(modal.getByText('125%', {
+    exact: true
+  })).toBeVisible();
+  expect((await firstPdfPage.boundingBox())!.width).toBeGreaterThan(normalWidth);
+  await modal.getByRole('button', {
+    name: '축소',
+    exact: true
+  }).click();
+  await expect(modal.getByText('100%', {
+    exact: true
+  })).toBeVisible();
+  const zoom = modal.getByRole('group', {
+    name: '미리보기 배율',
+    exact: true
+  });
+  const pageViewport = modal.getByRole('region', {
+    name: '문서 페이지 보기',
+    exact: true
+  });
+  const zoomBox = (await zoom.boundingBox())!;
+  expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual((await pageViewport.boundingBox())!.y);
+  await expect(modal.getByRole('button', {
+    name: '한 장 맞춤',
+    exact: true
+  })).toHaveCount(0);
+  await expect(modal.getByRole('button', {
+    name: 'PDF 다음 페이지',
+    exact: true
+  })).toBeInViewport({
+    ratio: 1
+  });
+  expect(await previewBody.evaluate((body) => body.scrollHeight <= body.clientHeight + 1)).toBe(true);
+  await modal.getByRole('radio', {
+    name: 'Excel',
+    exact: true
+  }).check();
   const excelTable = modal.getByRole('table', {
-    name: '손익계산서 다운로드 미리보기',
+    name: '기간 합계 다운로드 미리보기',
     exact: true
   });
   await expect(excelTable.getByRole('row', {
-    name: /^Ⅰ\. 운영수익/
+    name: /^관리비수익/
   })).toHaveCSS('background-color', 'rgb(219, 234, 254)');
   await expect(excelTable.getByRole('row', {
     name: /^기간 순손익/
@@ -394,7 +453,10 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   const xml = Object.entries(workbook).filter(([name]) => name.endsWith('.xml')).map(([, bytes]) => strFromU8(bytes)).join('');
   expect(xml).toContain('테스트 관리대상');
   expect(xml).not.toContain('예시 데이터');
-  expect(xml).toContain('1410000');
+  expect(xml).toContain('1001036');
+  expect(xml).toContain('2026-09-12');
+  expect(xml).toContain('월별 상세');
+  expect(xml).toContain('월 순손익');
   expect(xml).toContain('270000');
   expect(xml).not.toContain('4760000');
   await modal.getByRole('radio', {
@@ -420,15 +482,41 @@ test('손익 조회는 기간·동·누계와 점 말풍선을 연결하고 같�
   }).click();
   const pdf = await pdfReady;
   await pdf.saveAs(testInfo.outputPath('income-example.pdf'));
-  expect((await readFile((await pdf.path())!)).subarray(0, 5).toString()).toBe('%PDF-');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({
+    data: new Uint8Array(await readFile((await pdf.path())!)),
+    useSystemFonts: false
+  });
+  const report = await task.promise;
+  const content = await (await report.getPage(2)).getTextContent();
+  const detailAmount = content.items.filter((item) => 'str' in item && item.str.trim() === '126,000').at(-1);
+  expect(detailAmount && 'height' in detailAmount ? detailAmount.height : 0).toBeCloseTo(14, 1);
+  const labels = content.items.map((item) => 'str' in item ? item.str.trim() : '');
+  expect(labels.filter((label) => label === '항목')).toHaveLength(1);
+  expect(labels.filter((label) => label === '금액')).toHaveLength(1);
+  expect(labels.filter((label) => label === '집계 진행 중')).toHaveLength(1);
+  const pageText = labels.filter(Boolean).join(' ');
+  expect(pageText).toContain('2026년 9월 집계 진행 중');
+  expect(pageText).toContain('월 순손익 144,000');
+  expect(pageText).toContain('월 순손익 126,000');
+  await task.destroy();
   await modal.getByRole('radio', {
     name: '이미지 (PNG)',
     exact: true
   }).check();
-  await expect(modal.getByRole('img', {
+  const firstImagePage = modal.getByRole('img', {
     name: '이미지 1페이지 미리보기',
     exact: true
-  })).toBeVisible();
+  });
+  await expect(firstImagePage).toBeVisible();
+  await expect(zoom).toBeInViewport();
+  await expect(modal.getByRole('button', {
+    name: '이미지 다음 페이지',
+    exact: true
+  })).toBeInViewport({
+    ratio: 1
+  });
+  expect(await previewBody.evaluate((body) => body.scrollHeight <= body.clientHeight + 1)).toBe(true);
   const imageReady = page.waitForEvent('download');
   await modal.getByRole('button', {
     name: '이미지 다운로드',

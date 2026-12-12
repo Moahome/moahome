@@ -7,10 +7,29 @@ import {
 } from '@/shared/lib/month-range';
 import type {
   ConfigureAccountingRequest,
+  CurrentBuildingBalanceResponse,
   IncomeStatementQuery,
   IncomeStatementWorkspace,
   ReviewAccountingRevenueRequest
 } from './incomeStatementApiTypes';
+
+/** 현재 보유금은 서버 기준일과 함께 받아 기간 손익 및 미설정·0원과 구분합니다. */
+export async function getCurrentBuildingBalance(propertyId: string, buildingId: string, signal: AbortSignal) {
+  const value = await authenticatedAPI<CurrentBuildingBalanceResponse>({
+    url: `/api/properties/${propertyId}/banking/balances/buildings/${buildingId}/current`,
+    signal
+  });
+  if (value?.propertyId !== propertyId || value.buildingId !== buildingId
+    || typeof value.asOf !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.asOf)
+    || (value.balance !== null && (typeof value.balance !== 'string' || !/^-?\d{1,30}$/.test(value.balance)))) {
+    throw new ApiError(200, 'INVALID_RESPONSE', '현재 잔고를 확인할 수 없습니다.');
+  }
+
+  return {
+    asOf: value.asOf,
+    amount: value.balance === null ? null : BigInt(value.balance)
+  };
+}
 
 /** 응답 장애·다른 대상·잘못된 원화나 범위를 예시·0원 자료로 대체하지 않습니다. */
 export async function getIncomeStatementWorkspace({

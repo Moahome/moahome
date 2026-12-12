@@ -4,6 +4,13 @@ import type {
 } from '../model/incomeStatementTypes';
 import type { MonthRange } from '@/shared/lib/month-range';
 
+export interface CurrentBuildingBalanceResponse {
+  propertyId: string;
+  buildingId: string;
+  asOf: string;
+  balance: string | null;
+}
+
 export interface AccountingIssue {
   id: string;
   code: string;
