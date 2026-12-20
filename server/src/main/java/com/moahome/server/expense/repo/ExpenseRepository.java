@@ -13,6 +13,8 @@ public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
 
 	Optional<Expense> findByBankTransactionId(UUID transaction);
 
+	Optional<Expense> findByPropertyIdAndReplacesExpenseId(UUID property, UUID previous);
+
 	List<Expense> findByBankTransactionIdIn(Collection<UUID> transactions);
 
 	/** 취소 횟수를 출금별 버전으로 사용해 이전 확정 요청의 지연 재전송을 구분합니다. */

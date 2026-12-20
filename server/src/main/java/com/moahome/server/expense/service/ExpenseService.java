@@ -116,13 +116,35 @@ public class ExpenseService {
 		if (!request.separateExpense() && expenses.existsManualCandidate(original.getPropertyId(),
 		    original.getBankAccountId(), original.getTransactionDate(), original.getAmount()))
 			throw new ExpenseException("EXPENSE_DUPLICATE_REVIEW_REQUIRED");
+		saveBank(original, request, actor, category, note, shares, amounts, null, true);
+	}
+
+	/** 수정 전 확정의 배분과 본문을 보존하고 같은 출금에 새 확정을 연결합니다. */
+	@Transactional
+	public void correct(BankTransaction original, Expense previous, BankingRequests.Expense request, UUID actor,
+	    boolean allowAutomaticAccount) {
+		var shares = shares(original.getPropertyId(), request);
+		var amounts = Expense.allocate(original.getAmount(), request.mode(), shares);
+		String category = TextValues.required(request.category(), 100);
+		String note = TextValues.optional(request.note(), 500);
+
+		// 원본 FK의 유일 제약을 먼저 해제합니다. 이후 과목·배분 저장이 실패하면 이전 확정도 롤백됩니다.
+		previous.cancelBankConfirmation(actor, OffsetDateTime.now(clock));
+		expenses.flush();
+		saveBank(original, request, actor, category, note, shares, amounts, previous.getId(), allowAutomaticAccount);
+	}
+
+	/** 신규 확정과 수정 모두 출금 원본에서만 금액·날짜·통장을 가져옵니다. */
+	private void saveBank(BankTransaction original, BankingRequests.Expense request, UUID actor, String category,
+	    String note, List<Expense.Share> shares, List<BigDecimal> amounts, UUID previousId, boolean allowAutomaticAccount) {
 		var expense = expenses.saveAndFlush(Expense.create(original.getPropertyId(), original.getId(),
 		    original.getBankAccountId(), original.getTransactionDate(),
 		    security.protect(category).encrypted(), note == null ? null : security.protect(note).encrypted(),
 		    original.getAmount(), request.mode(), request.saveAsRule(),
 		    BankTransactionKeys.ruleKey(security.decrypt(original.getPayerNameEncrypted()), security), actor,
-		    OffsetDateTime.now(clock), expenseAccounts.select(original.getPropertyId(), request.accountCode(), actor)));
-		expenseAccounts.remember(expense, category, actor);
+		    OffsetDateTime.now(clock), expenseAccounts.select(original.getPropertyId(), request.accountCode(), actor),
+		    previousId));
+		expenseAccounts.remember(expense, allowAutomaticAccount ? category : null, actor);
 		ArrayList<ExpenseAllocation> parts = new ArrayList<ExpenseAllocation>();
 		for (int i = 0; i < shares.size(); i++) {
 			var share = shares.get(i);
@@ -167,12 +189,27 @@ public class ExpenseService {
 
 	/** 같은 요청의 응답 유실 재시도는 당시 배분을 비교해 동 이름·활성 상태가 바뀌어도 중복 생성하지 않습니다. */
 	private void requireSameManual(Expense saved, UUID property, BankingRequests.ManualExpense request, UUID actor) {
-		List<ExpenseAllocation> parts = allocations.findByPropertyIdOrderBySortOrderAsc(property).stream()
-		    .filter(a -> saved.getId().equals(a.getExpenseId())).toList();
 		if (!property.equals(saved.getPropertyId()) || !"MANUAL".equals(saved.getSourceType())
 		    || !actor.equals(saved.getConfirmedBy()) || !request.accountId().equals(saved.getBankAccountId())
 		    || !request.date().equals(saved.getExpenseDate())
-		    || saved.getTotalAmount().compareTo(new BigDecimal(request.amount())) != 0
+		    || saved.getTotalAmount().compareTo(new BigDecimal(request.amount())) != 0)
+			throw new ExpenseException("BANK_REQUEST_CONFLICT");
+		requireSameBody(saved, request.expense());
+	}
+
+	/** 응답 유실 시 같은 사용자의 동일한 수정본만 성공으로 인정하며 나중의 수정을 되돌리지 않습니다. */
+	public void requireSameCorrection(Expense saved, BankingRequests.Expense request, UUID actor) {
+		if (saved.getDeletedAt() != null || !actor.equals(saved.getConfirmedBy()))
+			throw new ExpenseException("EXPENSE_REVISION_CONFLICT");
+		expenseAccounts.requireSameInitial(saved.getPropertyId(), saved.getAccountingAccountId(), request.accountCode());
+		requireSameBody(saved, request);
+	}
+
+	/** 수정 요청과 수동 등록 재시도 모두 당시 저장한 부담처와 원 단위 금액을 비교합니다. */
+	private void requireSameBody(Expense saved, BankingRequests.Expense request) {
+		List<ExpenseAllocation> parts = allocations.findByPropertyIdOrderBySortOrderAsc(saved.getPropertyId()).stream()
+		    .filter(a -> saved.getId().equals(a.getExpenseId())).toList();
+		if (saved.isSaveAsRule() != request.saveAsRule()
 		    || !request.mode().equals(saved.getAllocationMode())
 		    || !TextValues.required(request.category(), 100).equals(security.decrypt(saved.getCategoryEncrypted()))
 		    || !Objects.equals(TextValues.optional(request.note(), 500), security.decrypt(saved.getMemoEncrypted()))

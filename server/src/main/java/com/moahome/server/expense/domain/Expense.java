@@ -27,6 +27,9 @@ public class Expense {
 	@Column(name = "canceled_bank_transaction_id")
 	private UUID canceledBankTransactionId;
 
+	@Column(name = "replaces_expense_id")
+	private UUID replacesExpenseId;
+
 	@Column(name = "source_type", nullable = false, length = 20)
 	private String sourceType;
 
@@ -201,7 +204,16 @@ public class Expense {
 	public static Expense create(UUID property, UUID transaction, UUID account, LocalDate date,
 	    String category, String memo, BigDecimal total, String mode, boolean rule, String key,
 	    UUID actor, OffsetDateTime at, UUID accountingAccountId) {
+		return create(property, transaction, account, date, category, memo, total, mode, rule, key, actor, at,
+		    accountingAccountId, null);
+	}
+
+	/** 수정본은 직전 확정 ID를 보존하여 일반 취소 후 재분류와 구분합니다. */
+	public static Expense create(UUID property, UUID transaction, UUID account, LocalDate date,
+	    String category, String memo, BigDecimal total, String mode, boolean rule, String key,
+	    UUID actor, OffsetDateTime at, UUID accountingAccountId, UUID replacesExpenseId) {
 		var e = new Expense();
+		e.replacesExpenseId = replacesExpenseId;
 		e.id = UUID.randomUUID();
 		e.propertyId = property;
 		e.bankTransactionId = transaction;

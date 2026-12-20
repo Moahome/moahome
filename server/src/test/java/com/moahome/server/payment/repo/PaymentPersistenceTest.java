@@ -3758,6 +3758,78 @@ class PaymentPersistenceTest {
 		    .isInstanceOf(DataAccessException.class);
 	}
 
+	/** 기존 확정의 중복 수정과 늦은 재시도가 같은 출금의 새 배분을 중복 반영하지 않아야 합니다. */
+	@Test
+	void bankExpenseCorrectionIsAtomicAndPreservesHistory() throws Exception {
+		var targets = manualIncomeBuildings();
+		UUID account = bankAccountSettings.read(user, property).accountId();
+		seedAccountOpening(account, "500000");
+		cashBalances.saveOpenings(user, property, new BankingBalanceRequests.Opening(LocalDate.of(2026, 9, 30),
+		    List.of(new BankingBalanceRequests.OpeningPart(targets.getFirst(), "250000"),
+		        new BankingBalanceRequests.OpeningPart(targets.getLast(), "250000")), account));
+		UUID source = importPendingExpense(csv("거래일,적요,출금액,입금액\n2026-10-15,관리실,300000,0"), account);
+		var shares = targets.stream().map(id -> new BankingRequests.Allocation(id, null, null, null)).toList();
+		var input = new BankingRequests.Expense("관리실", "기존", "EQUAL", true, shares, "801");
+		var old = banking.confirmExpense(user, property, source, input).rows().getFirst().expense();
+		var parts = List.of(new BankingRequests.Allocation(targets.getFirst(), null, "210000", "70"),
+		    new BankingRequests.Allocation(null, "외부", "90000", "30"));
+		var changed = new BankingRequests.Expense("청소비", "정정", "RATIO", false, parts, "802");
+		var edit = new BankingRequests.EditExpense("801", changed);
+		assertThatThrownBy(() -> banking.editExpense(user, property, old.id(),
+		    new BankingRequests.EditExpense("802", changed))).hasMessage("EXPENSE_REVISION_CONFLICT");
+		assertThatThrownBy(() -> banking.editExpense(user, property, old.id(),
+		    new BankingRequests.EditExpense("801", new BankingRequests.Expense("청소비", null, "AMOUNT",
+		        false, parts.subList(0, 1), "802")))).hasMessage("EXPENSE_ALLOCATION_MISMATCH");
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			banking.editExpense(user, property, old.id(), edit);
+			status.setRollbackOnly();
+		});
+		assertThat(banking.workspace(user, property).rows().getFirst().expense()).isEqualTo(old);
+
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			List<Future<UUID>> results = new ArrayList<>();
+			for (int i = 0; i < 2; i++)
+				results.add(pool.submit(() -> {
+					start.await();
+					return banking.editExpense(user, property, old.id(), edit).rows().getFirst().expense().id();
+				}));
+			start.countDown();
+			assertThat(results.getFirst().get(15, TimeUnit.SECONDS)).isEqualTo(results.getLast().get(15, TimeUnit.SECONDS));
+		}
+
+		var saved = banking.editExpense(user, property, old.id(), edit).rows().getFirst();
+		assertThat(saved.id()).isEqualTo(source);
+		assertThat(saved.amount()).isEqualTo("300000");
+		assertThat(saved.date()).isEqualTo(LocalDate.of(2026, 10, 15));
+		assertThat(saved.expense().category()).isEqualTo("청소비");
+		assertThat(saved.expense().accountCode()).isEqualTo("802");
+		assertThat(saved.expense().note()).isEqualTo("정정");
+		assertThat(jdbc.queryForObject("select replaces_expense_id from expenses where id=?", UUID.class,
+		    saved.expense().id())).isEqualTo(old.id());
+		assertThat(jdbc.queryForObject("select count(*) from expense_allocations where expense_id=?",
+		    Integer.class, old.id())).isEqualTo(2);
+		assertThat(count("expenses")).isEqualTo(2);
+		var cash = cashBalances.workspace(user, property, "2026-10", account);
+		assertThat(cash.accounts().getFirst().calculatedBalance()).isEqualTo("200000");
+		assertThat(cash.buildings()).extracting(row -> row.expense()).containsExactlyInAnyOrder("210000", "0");
+		assertThat(cash.externals()).hasSize(1);
+		assertThatThrownBy(() -> banking.editExpense(user, property, old.id(),
+		    new BankingRequests.EditExpense("801", input))).hasMessage("BANK_REQUEST_CONFLICT");
+		var external = cash.externals().getFirst().id();
+		cashBalances.decideSettlement(user, property,
+		    new BankingBalanceRequests.SettlementDecision(UUID.randomUUID(), external, true, 0L));
+		assertThatThrownBy(() -> banking.editExpense(user, property, saved.expense().id(),
+		    new BankingRequests.EditExpense("802", input))).hasMessage("EXPENSE_SETTLEMENT_EXCLUDED");
+		cashBalances.decideSettlement(user, property,
+		    new BankingBalanceRequests.SettlementDecision(UUID.randomUUID(), external, false, 1L));
+		var restored = banking.editExpense(user, property, saved.expense().id(),
+		    new BankingRequests.EditExpense("802", input));
+		assertThat(restored.expenseRevisions()).containsEntry(source, 2L);
+		assertThat(cashBalances.workspace(user, property, "2026-10", account).externals()).isEmpty();
+		assertThatThrownBy(() -> banking.editExpense(user, property, old.id(), edit)).hasMessage("EXPENSE_REVISION_CONFLICT");
+	}
+
 	/** 취소를 동시에 요청하거나 새 분류 뒤 다시 요청해도 최초 확정과 동별 배분은 감사로만 남습니다. */
 	@Test
 	void bankExpenseCancellationKeepsCashAndAllowsOnlyFreshReclassification() throws Exception {
@@ -3818,6 +3890,23 @@ class PaymentPersistenceTest {
 		assertThat(payableCost()).isEqualByComparingTo("300000");
 	}
 
+	/** 부담당자는 확정 후 계정과목을 변경할 수 없지만 과목을 유지한 일반 정정은 허용합니다. */
+	@Test
+	void bankExpenseCorrectionProtectsReviewedAccount() {
+		UUID source = refundOutgoing("30000", "청소");
+		var input = new BankingRequests.Expense("청소비", null, "PROPERTY", false, List.of(), "802");
+		var saved = banking.confirmExpense(user, property, source, input).rows().getFirst().expense();
+		jdbc.update("update property_members set role='MANAGER' where property_id=? and user_id=?", property, user);
+		var different = new BankingRequests.Expense("관리실", null, "PROPERTY", false, List.of(), "801");
+		assertThatThrownBy(() -> banking.editExpense(user, property, saved.id(),
+		    new BankingRequests.EditExpense("802", different))).isInstanceOf(AuthException.class);
+		var memo = new BankingRequests.Expense("청소비", "정정", "PROPERTY", false, List.of(), "802");
+		var corrected = banking.editExpense(user, property, saved.id(),
+		    new BankingRequests.EditExpense("802", memo)).rows().getFirst().expense();
+		assertThat(corrected.accountCode()).isEqualTo("802");
+		assertThat(corrected.note()).isEqualTo("정정");
+	}
+
 	/** 같은 은행 원본을 환급으로 다시 분류한 뒤 이전 지출 취소를 재시도해도 환급은 유지합니다. */
 	@Test
 	void bankExpenseCancellationAllowsRefundWithoutRestoringExpense() {
@@ -3852,6 +3941,8 @@ class PaymentPersistenceTest {
 		UUID original = cashBalances.workspace(user, property, "2026-10").externals().getFirst().id();
 		cashBalances.settle(user, property,
 		    new BankingBalanceRequests.Settlement(UUID.randomUUID(), original, payment, "1000"));
+		assertThatThrownBy(() -> banking.editExpense(user, property, bank.expense().id(),
+		    new BankingRequests.EditExpense(bank.expense().accountCode(), input))).hasMessage("EXPENSE_RECOVERY_LINKED");
 		banking.cancelExpense(user, property, bank.expense().id());
 		assertThatThrownBy(() -> banking.upload(user, property, file, selection)).hasMessage("EXPENSE_REVISION_CONFLICT");
 		var after = cashBalances.workspace(user, property, "2026-10");
@@ -3885,6 +3976,8 @@ class PaymentPersistenceTest {
 		        actor_name_encrypted,acted_at,report_encrypted)
 		    values (?,date '2026-10-01',1,?,'CLOSE',?,'actor',now(),'report')
 		    """, property, UUID.randomUUID(), user);
+		assertThatThrownBy(() -> banking.editExpense(user, property, expense,
+		    new BankingRequests.EditExpense("802", input))).hasStackTraceContaining("Monthly settlement period locked");
 		assertThatThrownBy(() -> banking.cancelExpense(user, property, expense))
 		    .hasStackTraceContaining("Monthly settlement period locked");
 		assertThat(banking.workspace(user, property).rows().getFirst().expense().id()).isEqualTo(expense);
@@ -3918,6 +4011,14 @@ class PaymentPersistenceTest {
 			upgrade.validate();
 			assertThat(jdbc.queryForObject("select bank_transaction_id from " + schema
 			    + ".expenses where id=? and canceled_bank_transaction_id is null", UUID.class, expense)).isEqualTo(source);
+
+			// 기등록 확정은 새 수정 이력의 시작으로 유지하고 과거 재분류를 임의로 연결하지 않습니다.
+			var correction = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
+			    .schemas(schema).defaultSchema(schema).target("20261220025651").load();
+			assertThat(correction.migrate().migrationsExecuted).isEqualTo(1);
+			correction.validate();
+			assertThat(jdbc.queryForObject("select bank_transaction_id from " + schema
+			    + ".expenses where id=? and replaces_expense_id is null", UUID.class, expense)).isEqualTo(source);
 		} finally {
 			jdbc.execute("drop schema " + schema + " cascade");
 		}

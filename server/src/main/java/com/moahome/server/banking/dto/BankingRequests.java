@@ -133,6 +133,11 @@ public final class BankingRequests {
 		}
 	}
 
+	/** 별도 과목 정정은 지출 ID를 바꾸지 않으므로 편집을 시작할 때 본 과목도 확인합니다. */
+	public record EditExpense(@Pattern(regexp = "8[0-9]{2}") String previousAccountCode,
+	    @NotNull @Valid Expense expense) {
+	}
+
 	public record LinkManualExpense(@NotNull UUID expenseId) {
 	}
 

@@ -79,6 +79,8 @@ export function BankingExpensePage({
     setNotice(message);
   });
   const row = workspace.data?.rows.find((item) => (item.id === transactionId || item.expense?.id === transactionId) && item.direction === 'EXPENSE');
+  const editing = confirmation.editing;
+  const title = editing ? '지출 수정' : '지출 상세';
   const savedRefundId = row?.expense?.refundPaymentId ? row.expense.id : undefined;
   const refundOwner = useBankRefundOwner(propertyId, row?.expense);
 
@@ -94,7 +96,7 @@ export function BankingExpensePage({
           <ListHeader
             className={styles['page-header']}
             menu={'통장 관리'}
-            title={'지출 상세'}
+            title={title}
             titleId={'expense-title'}
             description={savedRefundId ? undefined : description}
           />
@@ -134,16 +136,17 @@ export function BankingExpensePage({
             <h2
               id={'expense-title'}
             >
-              {refundMode ? '거래 상세' : '지출 상세'}
+              {refundMode ? '거래 상세' : title}
             </h2>
           </div>
           <ModalCloseButton
-            aria-label={'지출 상세 닫기'}
+            aria-label={`${title} 닫기`}
             disabled={busy}
             onClick={onClose}
           />
         </header>
         <div
+          key={editing?.id ?? 'detail'}
           className={styles.body}
           data-refund={refundMode}
         >
@@ -190,7 +193,7 @@ export function BankingExpensePage({
         </p>
       </section>
     );
-  const draft = edited ?? createExpenseDraft(row, workspace.data);
+  const draft = edited ?? editing ?? createExpenseDraft(row, workspace.data);
   // 환급 입력 중에만 원입금 선택 화면을 열고 확정된 거래는 일반 지출 상세에서 확인합니다.
   const editingRefund = refundSelected && !row.expense;
   const refundView = editingRefund || Boolean(savedRefundId);
@@ -204,6 +207,79 @@ export function BankingExpensePage({
     ? row.expense.id : undefined;
   const canceling = Boolean(changeableId && confirmation.cancelId === changeableId);
   const submit = () => void confirmation.submit(row, draft, separateExpense, workspace.data.expenseRevisions?.[row.id]);
+
+  const expenseEditor = (
+    <BankImportEditor
+      direction={'EXPENSE'}
+      accountDisabled={Boolean(editing) && !canReviewAccount}
+      expenseAccounts={workspace.data.expenseAccounts}
+      amount={row.amount}
+      receipt={{
+        kind: 'AUTO',
+        unitId: '',
+        category: '',
+        note: ''
+      }}
+      onReceiptChange={() => {}}
+      units={[]}
+      expense={draft}
+      buildings={workspace.data.buildings}
+      disabled={busy}
+      onExpenseChange={(value) => {
+        confirmation.clearError();
+        setEdited(value);
+      }}
+    />
+  );
+
+  // 편집 중에는 거래 원본을 읽기 전용으로 표시하고 기존 지출의 설정과 배분만 수정합니다.
+  if (editing) {
+    const stale = changeableId !== editing.id || (row.expense?.accountCode ?? null) !== (editing.accountCode ?? null);
+
+    return present(
+      <>
+        <ExpenseTransactionSummary
+          row={row}
+        />
+        {expenseEditor}
+        <footer
+          className={styles.cancellation}
+        >
+          {(stale || confirmation.error) && (
+            <p
+              role={'alert'}
+            >
+              {stale ? '다른 곳에서 지출이 변경됐어요. 닫고 최신 내역을 확인해주세요.' : confirmation.error}
+            </p>
+          )}
+          <div
+            className={styles.actions}
+          >
+            {presentation === 'page' && (
+              <Button
+                variant={'outline'}
+                tone={'neutral'}
+                disabled={busy}
+                onClick={() => {
+                  confirmation.selectEdit(null);
+                  setEdited(null);
+                }}
+              >
+                닫기
+              </Button>
+            )}
+            <Button
+              disabled={busy || stale}
+              loading={busy}
+              onClick={submit}
+            >
+              저장
+            </Button>
+          </div>
+        </footer>
+      </>
+    );
+  }
 
   const expenseName = row.expense?.category ?? row.payer;
   const accountAction = row.expense?.accountCode ? '과목 변경' : '과목 지정';
@@ -494,14 +570,26 @@ export function BankingExpensePage({
                 </Button>
               </>
             ) : (
-              <Button
-                variant={'outline'}
-                tone={'danger'}
-                disabled={busy}
-                onClick={() => confirmation.selectCancellation(changeableId)}
-              >
-                취소
-              </Button>
+              <>
+                <Button
+                  tone={'success'}
+                  disabled={busy}
+                  onClick={() => {
+                    setEdited(null);
+                    confirmation.selectEdit(row.expense);
+                  }}
+                >
+                  수정
+                </Button>
+                <Button
+                  variant={'outline'}
+                  tone={'danger'}
+                  disabled={busy}
+                  onClick={() => confirmation.selectCancellation(changeableId)}
+                >
+                  취소
+                </Button>
+              </>
             )}
           </div>
         </footer>
@@ -521,23 +609,7 @@ export function BankingExpensePage({
           계좌 이체
         </label>
         )}
-        <BankImportEditor
-          direction={'EXPENSE'}
-          expenseAccounts={workspace.data.expenseAccounts}
-          amount={row.amount}
-          receipt={{
-            kind: 'AUTO',
-            unitId: '',
-            category: '',
-            note: ''
-          }}
-          onReceiptChange={() => {}}
-          units={[]}
-          expense={draft}
-          buildings={workspace.data.buildings}
-          disabled={busy}
-          onExpenseChange={setEdited}
-        />
+        {expenseEditor}
         {hasManualCandidate && (
         <label>
           <input

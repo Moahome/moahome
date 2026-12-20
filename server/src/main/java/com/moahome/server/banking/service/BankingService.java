@@ -30,6 +30,7 @@ import com.moahome.server.payment.repo.PaymentRepository;
 import com.moahome.server.payment.service.PaymentService;
 import com.moahome.server.payment.service.PaymentRefundService;
 import com.moahome.server.payment.dto.PaymentRefundRequests;
+import com.moahome.server.membership.domain.PropertyMemberRole;
 import com.moahome.server.property.domain.*;
 import com.moahome.server.property.repo.*;
 import com.moahome.server.property.service.ManagementAccessService;
@@ -52,6 +53,8 @@ public class BankingService {
 	private final ExpenseRepository expenses;
 
 	private final PayableSettlementRepository payableSettlements;
+	private final ExternalSettlementLinkRepository recoveries;
+	private final ExternalSettlementDecisionRepository decisions;
 
 	private final ExpenseAllocationRepository allocations;
 
@@ -87,7 +90,10 @@ public class BankingService {
 	    ExpenseAccountService expenseAccounts,
 	    AccountingAccountRepository accountingAccounts, BankTransferPostingService transferPostings,
 	    AccountingTransferService accountingTransfers, PaymentRefundService refunds,
-	    PayableSettlementRepository payableSettlements) {
+	    PayableSettlementRepository payableSettlements, ExternalSettlementLinkRepository recoveries,
+	    ExternalSettlementDecisionRepository decisions) {
+		this.recoveries = recoveries;
+		this.decisions = decisions;
 		this.payableSettlements = payableSettlements;
 		this.refunds = refunds;
 		this.access = access;
@@ -190,11 +196,7 @@ public class BankingService {
 			        a.getPercentage() == null ? null : a.getPercentage().toPlainString()))
 			    .toList();
 			String category = security.decrypt(e.getCategoryEncrypted());
-			var accountingAccount = selectedAccounts.get(e.getId());
-			if (accountingAccount == null && !selectedAccounts.containsKey(e.getId()) && e.getAccountingAccountId() != null) {
-				accountingAccount = sourceAccounts.stream().filter(value -> value.getId().equals(e.getAccountingAccountId())).findFirst().orElseThrow();
-			}
-			if (accountingAccount == null && !selectedAccounts.containsKey(e.getId())) accountingAccount = ExpenseAccountService.match(category, sourceAccounts);
+			var accountingAccount = currentExpenseAccount(e, category, selectedAccounts, sourceAccounts);
 			var result = new BankingResponse.Expense(e.getId(), category,
 			    security.decrypt(e.getMemoEncrypted()), e.getAllocationMode(), e.isSaveAsRule(), shares,
 			    accountingAccount == null ? null : accountingAccount.getCode(),
@@ -538,7 +540,18 @@ public class BankingService {
 		return workspace(user, property);
 	}
 
-	/** 같은 출금의 취소·외부 회수가 직렬화되도록 관리대상 잠금 후 확정본을 다시 읽습니다. */
+	/** 별도 과목 정정과 최초 선택, 구버전 자동 매칭을 조회·수정에서 같은 순서로 적용합니다. */
+	private AccountingAccount currentExpenseAccount(Expense expense, String category,
+	    Map<UUID, AccountingAccount> selectedAccounts, List<AccountingAccount> sourceAccounts) {
+		if (selectedAccounts.containsKey(expense.getId()))
+			return selectedAccounts.get(expense.getId());
+		if (expense.getAccountingAccountId() != null)
+			return sourceAccounts.stream().filter(value -> value.getId().equals(expense.getAccountingAccountId()))
+			    .findFirst().orElseThrow();
+		return ExpenseAccountService.match(category, sourceAccounts);
+	}
+
+	/** 같은 출금의 수정·취소·외부 회수가 직렬화되도록 관리대상 잠금 후 확정본을 다시 읽습니다. */
 	private Expense lockExpense(UUID user, UUID property, UUID expenseId) {
 		requireManagementAccess(user, property);
 		properties.findForUnitUpdate(property).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_DENIED));
@@ -562,6 +575,40 @@ public class BankingService {
 			throw new BankingException("BANK_TRANSFER_CANCEL_REQUIRED");
 
 		return original;
+	}
+
+	/** 기존 확정 ID 하나에 수정본 하나만 연결합니다. 출금은 중간에 미확정으로 노출되지 않습니다. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public BankingResponse.Workspace editExpense(UUID user, UUID property, UUID expenseId,
+	    BankingRequests.EditExpense request) {
+		Expense previous = lockExpense(user, property, expenseId);
+		if (previous.getCanceledBankTransactionId() != null) {
+			var saved = expenses.findByPropertyIdAndReplacesExpenseId(property, expenseId)
+			    .orElseThrow(() -> new BankingException("EXPENSE_REVISION_CONFLICT"));
+			expenseService.requireSameCorrection(saved, request.expense(), user);
+			return workspace(user, property);
+		}
+
+		var source = requireChangeableSource(property, previous);
+		if (recoveries.hasRecovery(property, expenseId))
+			throw new BankingException("EXPENSE_RECOVERY_LINKED");
+		if (decisions.hasExcludedShare(property, expenseId))
+			throw new BankingException("EXPENSE_SETTLEMENT_EXCLUDED");
+
+		// 과목 정정은 ADMIN만 허용하고, 편집 중 다른 사용자가 정정한 과목을 덮어쓰지 않습니다.
+		var sourceAccounts = AccountingAccount.withDefaults(property,
+		    accountingAccounts.findByPropertyIdOrderByCreatedAtAscIdAsc(property), user, OffsetDateTime.now(clock));
+		var current = currentExpenseAccount(previous, security.decrypt(previous.getCategoryEncrypted()),
+		    expenseAccounts.latest(property), sourceAccounts);
+		String code = current == null ? null : current.getCode();
+		if (!Objects.equals(code, request.previousAccountCode()))
+			throw new BankingException("EXPENSE_REVISION_CONFLICT");
+		boolean admin = access.getManagementContext(user, property).role() == PropertyMemberRole.ADMIN;
+		if (!admin && !Objects.equals(code, request.expense().accountCode()))
+			throw new AuthException(AuthErrorCode.ACCESS_DENIED);
+
+		expenseService.correct(source, previous, request.expense(), user, admin);
+		return workspace(user, property);
 	}
 
 	/** 출금 대신 확정 지출 ID를 잠금 안에서 확인해 늦은 재시도가 재분류한 새 지출을 취소하지 않게 합니다. */

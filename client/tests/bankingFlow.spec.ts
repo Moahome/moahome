@@ -7747,7 +7747,7 @@ test('입금 외부 동 배분·남은 1원·보관금과 기존 외부 부담�
   await expect(funds).toContainText('346,963원');
 });
 
-/** 출금 한 건을 두 동에 균등 배분한 확정본으로 취소를 검증합니다. */
+/** 출금 한 건을 두 동에 균등 배분한 확정본으로 수정과 취소를 검증합니다. */
 function confirmedExpenseFixture() {
   const data = settlementFixture();
   const bank: BankingTransaction = {
@@ -7785,6 +7785,152 @@ function confirmedExpenseFixture() {
 }
 
 for (const width of [1440, 390]) {
+  test(`일반 지출 수정 ${width}px에서 기존 배분을 불러와 동과 외부부담금을 다시 나눈다`, async ({ page }, testInfo) => {
+    await page.setViewportSize({
+      width,
+      height: 900
+    });
+    const {
+      data,
+      bank
+    } = confirmedExpenseFixture();
+    await mockSettlement(page, undefined, 0, () => data);
+    let attempts = 0;
+    await page.route(`**/banking/expenses/${bank.expense!.id}/edit`, async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fallback();
+      attempts++;
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({
+        previousAccountCode: '801',
+        expense: {
+          category: '전기료',
+          accountCode: '804',
+          note: '정정한 배분',
+          mode: 'AMOUNT',
+          allocations: [{
+            buildingId: id(3),
+            amount: '200000'
+          }, {
+            buildingId: null,
+            label: '외부 101동',
+            amount: '100000'
+          }]
+        }
+      });
+      expect(body.expense).not.toHaveProperty('date');
+      expect(body.expense).not.toHaveProperty('amount');
+      data.banking.rows = [{
+        ...bank,
+        expense: {
+          ...body.expense,
+          id: id(97004),
+          accountName: '수도전기료'
+        }
+      }];
+      if (width === 1440 && attempts === 1)
+        return route.abort('failed');
+      await route.fulfill({
+        headers: {
+          'Access-Control-Allow-Origin': 'http://localhost:3100',
+          'Access-Control-Allow-Credentials': 'true'
+        },
+        json: data.banking
+      });
+    });
+    await page.goto(`/manage/${SETTLEMENT_PROPERTY}/banking/transactions?month=2026-10`);
+    await page.getByRole('row').filter({
+      hasText: '관리실'
+    }).click();
+    const detail = width === 1440 ? page.getByRole('dialog') : page.getByRole('main');
+    const button = (name: string) => detail.getByRole('button', {
+      name,
+      exact: true
+    });
+    const edit = button('수정');
+    await expect(edit).toBeVisible();
+    await expect(edit).toHaveCSS('color', 'rgb(22, 163, 74)');
+    expect((await edit.boundingBox())!.x).toBeLessThan((await button('취소').boundingBox())!.x);
+    await edit.click();
+    const settings = detail.getByRole('group', {
+      name: '지출 설정'
+    });
+    const category = settings.getByLabel('지출명', {
+      exact: true
+    });
+    await expect(category).toHaveValue('관리실');
+    await expect(detail.getByRole('region', {
+      name: '거래 정보'
+    })).toContainText('300,000원');
+    await expect(detail).toContainText('2026-10-15 09:00:00');
+    await category.fill('임시 변경');
+    if (width === 1440) {
+      await expect(button('닫기')).toHaveCount(0);
+      await button('지출 수정 닫기').click();
+      await expect(detail).toHaveCount(0);
+      await page.getByRole('row').filter({
+        hasText: '관리실'
+      }).click();
+    } else {
+      await button('닫기').click();
+    }
+    await edit.click();
+    await expect(category).toHaveValue('관리실');
+    await category.fill('전기료');
+    await settings.getByRole('combobox', {
+      name: '계정과목'
+    }).fill('804');
+    await page.getByRole('option', {
+      name: '804 수도전기료'
+    }).click();
+    await settings.getByRole('combobox', {
+      name: '나누는 방법'
+    }).click();
+    await page.getByRole('option', {
+      name: '금액 직접 입력'
+    }).click();
+    await expect(settings.getByLabel('102동 부담액', {
+      exact: true
+    })).toHaveValue('150000');
+    await settings.getByRole('checkbox', {
+      name: '103동'
+    }).uncheck();
+    await button('저장').click();
+    await expect(detail.getByRole('alert')).toContainText('합계를 출금액과 맞춰주세요');
+    expect(attempts).toBe(0);
+    await button('외부·공통 부담처 추가').click();
+    await settings.getByPlaceholder('예: 외부 101동').fill('외부 101동');
+    await settings.getByLabel('외부 101동 부담액', {
+      exact: true
+    }).fill('100000');
+    await settings.getByLabel('102동 부담액', {
+      exact: true
+    }).fill('200000');
+    await settings.getByLabel('메모', {
+      exact: true
+    }).fill('정정한 배분');
+    await expect(detail.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('editExpense.png'),
+      fullPage: true
+    });
+    await button('저장').click();
+    if (width === 1440) {
+      await expect(detail.getByRole('alert')).toContainText('서버에 연결하지 못했어요');
+      await button('저장').click();
+    }
+    await expect(edit).toBeVisible();
+    await expect(detail).toContainText('804 수도전기료');
+    await expect(detail).toContainText('외부 101동');
+    await expect(detail).toContainText('100,000원');
+    await expect(detail).toContainText('정정한 배분');
+    await expect(detail.getByRole('list', {
+      name: '동별 배분 내역'
+    })).not.toContainText('103동');
+    expect(attempts).toBe(width === 1440 ? 2 : 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test(`일반 지출 확정 취소 ${width}px에서 은행 출금 유지와 재분류를 확인한다`, async ({ page }, testInfo) => {
     await page.setViewportSize({
       width,

@@ -11,22 +11,34 @@ import { useSession } from '@/entities/session';
 import {
   bankingError,
   cancelBankingExpense,
-  confirmBankingExpense
+  confirmBankingExpense,
+  editBankingExpense
 } from '../../../api/bankingApi';
 import type {
+  BankingExpense,
   BankingTransaction,
   ExpenseDraft
 } from '../../../api/bankingApiTypes';
 import { calculateExpenseAllocation } from '../../../model/expenseAllocation';
 
-/** 확정·취소의 실행 잠금을 공유하고 결과가 불명확하면 같은 확정 건으로 재시도합니다. */
+/** 확정·수정·취소의 실행 잠금을 공유하고 결과가 불명확하면 같은 확정 건으로 재시도합니다. */
 export function useExpenseConfirmation(propertyId: string, onBusyChange: (busy: boolean) => void, onSaved: (message: string) => void) {
   const cache = useQueryClient();
   const userId = useSession().data?.id;
   const scope = capturePropertyQueryScope(userId, propertyId);
   const inFlight = useRef(false);
   const [cancelId, setCancelId] = useState('');
+  const [editing, setEditing] = useState<BankingExpense | null>(null);
   const [error, setError] = useState('');
+
+  /** 백그라운드 재조회가 발생해도 수정 요청에는 편집을 시작한 확정본을 사용합니다. */
+  function selectEdit(expense: BankingExpense | null) {
+    if (inFlight.current)
+      return;
+    setError('');
+    setCancelId('');
+    setEditing(expense);
+  }
 
   function selectCancellation(expenseId: string) {
     if (inFlight.current)
@@ -35,11 +47,12 @@ export function useExpenseConfirmation(propertyId: string, onBusyChange: (busy: 
     setCancelId(expenseId);
   }
 
-  /** 확인 중 다른 관리자가 재분류하면 새 지출에 기존 취소 의사를 적용하지 않습니다. */
+  /** 편집·취소 대상이 바뀌면 기존 요청을 차단하고, 확정과 수정 모두 원본 금액에 배분을 검증합니다. */
   async function submit(row: BankingTransaction, draft: ExpenseDraft, separateExpense: boolean, expenseRevision?: number) {
-    if (inFlight.current || (row.expense && row.expense.id !== cancelId))
+    if (inFlight.current || (editing && editing.id !== row.expense?.id)
+      || (!editing && row.expense && row.expense.id !== cancelId))
       return;
-    const calculated = row.expense ? null : calculateExpenseAllocation(row.amount, draft);
+    const calculated = row.expense && !editing ? null : calculateExpenseAllocation(row.amount, draft);
     if (calculated?.error) {
       setError(calculated.error);
 
@@ -58,6 +71,12 @@ export function useExpenseConfirmation(propertyId: string, onBusyChange: (busy: 
       if (!calculated) {
         saved = await cancelBankingExpense(propertyId, cancelId);
         message = '지출 확정을 취소했어요.';
+      } else if (editing) {
+        saved = await editBankingExpense(propertyId, editing.id, editing.accountCode ?? null, {
+          ...draft,
+          allocations: calculated.allocations
+        });
+        message = '지출을 수정했어요.';
       } else {
         saved = await confirmBankingExpense(propertyId, row.id, {
           ...draft,
@@ -75,6 +94,7 @@ export function useExpenseConfirmation(propertyId: string, onBusyChange: (busy: 
         });
       }
       setCancelId('');
+      setEditing(null);
       onSaved(message);
     } catch (failure) {
       setError(bankingError(failure));
@@ -85,6 +105,9 @@ export function useExpenseConfirmation(propertyId: string, onBusyChange: (busy: 
   }
 
   return {
+    editing,
+    selectEdit,
+    clearError: () => setError(''),
     cancelId,
     selectCancellation,
     error,

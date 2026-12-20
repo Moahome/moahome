@@ -51,6 +51,13 @@ public class BankingController {
 		return ok(service.confirmExpense(UUID.fromString(user.userId()), propertyId, id, request));
 	}
 
+	@PostMapping("/expenses/{expenseId}/edit")
+	public ResponseEntity<BankingResponse.Workspace> editExpense(@AuthenticationPrincipal AuthPrincipal user,
+	    @PathVariable UUID propertyId, @PathVariable UUID expenseId,
+	    @Valid @RequestBody BankingRequests.EditExpense request) {
+		return ok(service.editExpense(UUID.fromString(user.userId()), propertyId, expenseId, request));
+	}
+
 	@PostMapping("/expenses/{expenseId}/cancel")
 	public ResponseEntity<BankingResponse.Workspace> cancelExpense(@AuthenticationPrincipal AuthPrincipal user,
 	    @PathVariable UUID propertyId, @PathVariable UUID expenseId) {

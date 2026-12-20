@@ -49,6 +49,23 @@ class BankingControllerTest {
 	}
 
 	@Test
+	void editBankExpenseValidatesBodyAndKeepsOriginalOutOfRequest() throws Exception {
+		String url = base() + "/expenses/" + transaction + "/edit";
+		String body = """
+		    {"previousAccountCode":"801","expense":{"category":"청소","mode":"PROPERTY",
+		    "saveAsRule":false,"allocations":[],"accountCode":"802"}}
+		    """;
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+		mvc.perform(post(url).with(identity()).contentType(MediaType.APPLICATION_JSON)
+		    .content(body.replace("PROPERTY", "RATIO"))).andExpect(status().isBadRequest());
+		verifyNoInteractions(service);
+		mvc.perform(post(url).with(identity()).contentType(MediaType.APPLICATION_JSON).content(body))
+		    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+		verify(service).editExpense(eq(user), eq(property), eq(transaction),
+		    argThat(request -> "802".equals(request.expense().accountCode())));
+	}
+
+	@Test
 	void authenticatesAllEndpointsAndUsesIdentityWithoutCaching() throws Exception {
 		mvc.perform(get(base() + "/workspace")).andExpect(status().isUnauthorized());
 		mvc.perform(multipart(base() + "/import/preview")).andExpect(status().isUnauthorized());

@@ -1474,6 +1474,10 @@ Soft Delete 없음.
 `bank_transaction_id`와 `rule_key`는 nullable로 바꾸되 CHECK로 출처별 구조를 제한합니다. BANK_IMPORT는 기존 은행 원본·규칙 키가 필수이고 MANUAL은 규칙 키 null·save_as_rule=false입니다. 2026-11-27부터 MANUAL의 bank_transaction_id는 유효한 명시적 연결에서만 설정할 수 있습니다. 수동 지출 ID는 요청 UUID입니다. 기존 `expense_allocations`를 재사용해 합계·비율·균등 금액을 커밋 시 검증합니다. 지출·배분 본문의 UPDATE·DELETE 금지(수동 지출 삭제와 은행 지출 확정 취소 감사는 아래 예외 적용), 기존 은행 원본 방향·금액·통장·날짜 보호와 선택 삭제 감사를 유지합니다. 수동 출금은 은행 원본이나 확인 잔액을 만들지 않습니다.
 
 
+## 은행 지출 수정 이력 (2026-12-20)
+
+`V20261220025651__link_bank_expense_corrections.sql`은 [일반 지출 수정](domainRules.md#일반-지출-수정-2026-12-20) 시 수정본의 `expenses.replaces_expense_id`로 직전 확정을 참조합니다. 관리대상 복합 FK와 부분 UNIQUE, INSERT 검증으로 같은 출금의 비활성화된 직전 확정에 한 건만 연결합니다. 최초 확정과 일반 취소 후 재분류에는 이 참조가 없습니다. 기존 지출·배분·과목 이력과 수정자·시각은 각 버전에서 보존합니다.
+
 ## 후속 저장 설계: 지출 취소·은행 연결
 
 `V20261220005227__cancel_bank_expense_confirmations.sql`은 [일반 지출 확정 취소](../api/bankingManagement.md#일반-지출-확정-취소-2026-12-20) 시 BANK_IMPORT의 원본 ID를 `bank_transaction_id`에서 `canceled_bank_transaction_id`로 옮기고 취소자·시각을 한 번만 기록합니다. 두 FK 중 하나만 사용하며 기존 배분과 확정 본문은 보존합니다. 취소 이력 조회에는 관리대상·취소 원본의 부분 인덱스를 사용합니다.

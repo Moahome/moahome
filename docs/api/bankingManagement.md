@@ -50,11 +50,18 @@ Expense는 `{ category, note?, mode, saveAsRule, allocations, expenseRevision? }
 
 주요 오류: `INVALID_BANK_FILE / INVALID_BANK_HEADER / INVALID_BANK_ROW / BANK_ROW_LIMIT / EMPTY_BANK_FILE / INVALID_BANK_SELECTION / INVALID_EXPENSE_TARGET / INVALID_EXPENSE_ALLOCATION / EXPENSE_ALLOCATION_MISMATCH / ALLOCATION_REMAINDER_REQUIRED / BANK_REQUEST_CONFLICT / BANK_TRANSACTION_NOT_FOUND`. 형식 오류는 400, 없는 거래는 404, 업무 충돌은 409이며 권한·DB 오류는 기존 보호된 오류 계약을 재사용합니다. 수납 오류는 [기존 계약](paymentApi.md)을 따릅니다.
 
+## 일반 지출 수정 (2026-12-20)
+
+- `POST /api/properties/{propertyId}/banking/expenses/{expenseId}/edit`은 [수정 대상과 권한](../domain/domainRules.md#일반-지출-수정-2026-12-20)에 따라 현재 `rows[].expense.id`의 확정본을 교체합니다. `previousAccountCode`에는 편집 시작 당시 표시된 계정 코드 또는 미지정이면 null을 전달합니다. `expense`에는 확정과 같은 category, note, accountCode, mode, allocations, saveAsRule을 보냅니다. 통장·출금액·거래일시는 수정 입력으로 받지 않습니다.
+- 성공하면 200과 최신 Workspace를 반환합니다. 원본 `row.id`는 같고 `status`는 CONFIRMED로 유지되며 `expense.id`가 바뀝니다. 출금의 `expenseRevisions`도 1 증가합니다.
+- 중복 판정은 수정 전 지출 ID로 합니다. 응답 유실 시 동일 본문으로 재시도하거나 Workspace에서 같은 원본의 현재 지출을 조회합니다. 같은 사용자가 같은 내용으로 이미 수정했고 그 수정본이 유효하면 최신 결과를 반환합니다. 다른 본문은 `409 BANK_REQUEST_CONFLICT`, 이미 취소·재수정되었거나 현재 과목이 바뀌었으면 `409 EXPENSE_REVISION_CONFLICT`로 거부합니다.
+- `409 EXPENSE_RECOVERY_LINKED`는 회수 연결, `409 EXPENSE_SETTLEMENT_EXCLUDED`는 정산 제외 중인 부담처입니다. 기존 확정의 과목·배분 검증 및 아래 취소의 원본·권한·마감·지급·이체 제한을 적용합니다.
+
 ## 일반 지출 확정 취소 (2026-12-20)
 
 - `POST /api/properties/{propertyId}/banking/expenses/{expenseId}/cancel`은 [일반 지출 확정 취소 기준](../domain/domainRules.md#일반-지출-확정-취소-2026-12-20)에 따라 `rows[].expense.id` 한 건 전체를 취소합니다. 원본의 `row.id`는 유지하고 `status=PENDING`, `expense=null`로 돌려줍니다. 취소한 지출의 규칙 제안과 외부 회수 연결은 유효 집계에서 제외하고 회수 입금의 사용 가능액을 복원합니다.
 - 중복 요청은 같은 확정 지출 ID로 판정합니다. 응답 유실 시 같은 경로로 재시도하거나 `GET /workspace`에서 원본의 상태와 지출 ID를 확인합니다. 이미 취소한 ID는 최신 Workspace를 반환합니다. 그 사이 재확정한 지출은 새 ID를 가지며 이전 취소의 영향을 받지 않습니다.
-- Workspace의 `expenseRevisions`는 미삭제 출금 원본 UUID별 누적 취소 횟수입니다. 항목이 없으면 0입니다. 출금 재확정 시 조회한 값을 `expenseRevision`으로 보냅니다. 생략은 0으로 처리하고 이전 확정·업로드의 지연 재전송은 `409 EXPENSE_REVISION_CONFLICT`로 거부합니다.
+- Workspace의 `expenseRevisions`는 미삭제 출금 원본 UUID별 누적 취소·수정 횟수입니다. 항목이 없으면 0입니다. 출금 재확정 시 조회한 값을 `expenseRevision`으로 보냅니다. 생략은 0으로 처리하고 이전 확정·업로드의 지연 재전송은 `409 EXPENSE_REVISION_CONFLICT`로 거부합니다.
 - 다른 대상·없는 지출은 `404 EXPENSE_NOT_FOUND`, 삭제된 원본은 `404 BANK_TRANSACTION_NOT_FOUND`입니다. 수동 지출은 연결 여부와 관계없이 `409 EXPENSE_CANCEL_NOT_ALLOWED`입니다. 미지급금 지급 연결·회계 이체 연결·월 마감은 각각 `409 EXPENSE_PAYABLE_LINKED`, `409 BANK_TRANSFER_CANCEL_REQUIRED`, `409 SETTLEMENT_PERIOD_LOCKED`로 거부합니다.
 
 ## 조회와 구현 한계

@@ -24,6 +24,7 @@ export function BankImportEditor({
   units,
   buildings,
   expenseAccounts,
+  accountDisabled = false,
   receipt,
   expense,
   onReceiptChange,
@@ -34,6 +35,7 @@ export function BankImportEditor({
   direction: string;
   amount: string;
   expenseAccounts?: readonly ExpenseAccountOption[];
+  accountDisabled?: boolean;
   suggestedUnitId?: string;
   units: ManualReceiptUnit[];
   buildings: { id: string;
@@ -66,7 +68,7 @@ label: string }[];
         <ExpenseAccountSelect
           value={expense.accountCode}
           options={expenseAccounts}
-          disabled={disabled}
+          disabled={disabled || accountDisabled}
           onChange={(accountCode) => onExpenseChange({
             ...expense,
             accountCode
@@ -92,6 +94,7 @@ label: string }[];
         total={amount}
         compact={compact}
         expenseAccounts={expenseAccounts}
+        accountDisabled={accountDisabled}
         draft={expense}
         buildings={buildings}
         disabled={disabled}
