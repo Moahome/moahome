@@ -92,7 +92,6 @@ export function useMonthlyCollectionWorkspace(propertyId: string) {
 
   return {
     selectedMonth,
-    range,
     monthlyFilters,
     monthlySelectedKeys,
     updateMonthlyFilters,

@@ -66,6 +66,7 @@ export function MonthlyExportButton({
     <>
       <Button
         variant={'outline'}
+        size={'sm'}
         disabled={busy || !context.data?.name || selectedRowKeys?.length === 0}
         onClick={() => {
           if (!context.data?.name || selectedRowKeys?.length === 0)

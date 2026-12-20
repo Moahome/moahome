@@ -70,7 +70,7 @@ test('수납 요약 도움말은 음수 이월과 신규 청구·선입금 충�
   }
 });
 
-test('모바일 수납 상태는 한 줄에서 가로 이동하고 제목 영역에서 다운로드를 열 수 있음', async ({ page }) => {
+test('모바일 수납 상태는 한 줄에서 가로 이동하고 편집 옆에서 다운로드를 열 수 있음', async ({ page }) => {
   await page.setViewportSize({
     width: 390,
     height: 844
@@ -91,11 +91,8 @@ test('모바일 수납 상태는 한 줄에서 가로 이동하고 제목 영역
   await tabs.getByRole('button', {
     name: /전체/
   }).click();
-  const download = page.locator('header').filter({
-    has: page.getByRole('heading', {
-      name: '월별 수납 현황',
-      level: 1
-    })
+  const download = page.getByRole('group', {
+    name: '수납 편집 및 다운로드'
   }).getByRole('button', {
     name: '다운로드',
     exact: true
@@ -327,11 +324,8 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('table', {
       name: '세대별 월별 수납 현황',
     }).getByRole('rowheader')).toHaveCount(10);
-    const opener = page.locator('header').filter({
-      has: page.getByRole('heading', {
-        name: '월별 수납 현황',
-        level: 1,
-      }),
+    const opener = page.getByRole('group', {
+      name: '수납 편집 및 다운로드'
     }).getByRole('button', {
       name: '다운로드',
       exact: true,
@@ -724,6 +718,9 @@ for (const width of [1440]) {
       exact: true
     });
     await expect(downloadButton).toBeDisabled();
+    await expect(page.getByRole('group', {
+      name: '수납 편집 및 다운로드'
+    }).getByRole('button')).toHaveText(['선택 다운로드', '완료']);
     await table.getByRole('row').filter({
       hasText: '102동 201호'
     }).click();

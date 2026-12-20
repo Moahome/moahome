@@ -1,9 +1,8 @@
 import { ListHeader } from '@/shared/ui/list-header';
 import { MonthlyCollection } from '../../../_components/monthly-collection/monthlyCollection';
-import { MonthlyExportButton } from '../../../_components/monthly-download/monthlyDownload';
 import { useMonthlyCollectionWorkspace } from '../../_hooks/useMonthlyCollectionWorkspace';
 
-/** 월별 수납의 제목과 표는 같은 조회 월·필터·세대 선택을 사용합니다. */
+/** 월별 수납 표에 조회 월과 필터, 세대 선택 상태를 전달합니다. */
 export function MonthlyCollectionWorkspace({
   propertyId,
   banking,
@@ -15,7 +14,6 @@ export function MonthlyCollectionWorkspace({
 }) {
   const {
     selectedMonth,
-    range,
     monthlyFilters,
     monthlySelectedKeys,
     updateMonthlyFilters,
@@ -32,14 +30,6 @@ export function MonthlyCollectionWorkspace({
         title={'월별 수납 현황'}
         titleId={'payment-title'}
         description={'세대별 납부 상태와 미납액을 확인합니다.'}
-        actions={(
-          <MonthlyExportButton
-            month={selectedMonth}
-            range={range}
-            filters={monthlyFilters}
-            selectedRowKeys={monthlySelectedKeys}
-          />
-        )}
       />
       <MonthlyCollection
         key={selectedMonth}

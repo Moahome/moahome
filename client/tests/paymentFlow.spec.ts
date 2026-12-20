@@ -1104,13 +1104,13 @@ for (const view of ['matching', 'monthly'] as const) {
         }).boundingBox();
         const searchBox = await search.boundingBox();
         expect(searchBox!.y + searchBox!.height).toBeLessThan(tabs!.y);
-        const title = page.getByRole('heading', {
-          name: '월별 수납 현황',
-          level: 1
+        const actions = card.getByRole('group', {
+          name: '수납 편집 및 다운로드'
         });
-        const download = page.locator('header').filter({
-          has: title
-        }).getByRole('button', {
+        const edit = actions.getByRole('button', {
+          name: '편집'
+        });
+        const download = actions.getByRole('button', {
           name: '다운로드',
           exact: true
         });
@@ -1118,16 +1118,13 @@ for (const view of ['matching', 'monthly'] as const) {
         await expect(download).toHaveCSS('color', 'rgb(37, 99, 235)');
         await expect(download.locator('svg')).toHaveCount(1);
         const downloadBox = await download.boundingBox();
-        const titleBox = await title.boundingBox();
-        const summaryBox = await summary.boundingBox();
-        expect(downloadBox!.y + downloadBox!.height).toBeLessThan(summaryBox!.y);
-        expect(downloadBox!.x).toBeGreaterThanOrEqual(0);
-        expect(downloadBox!.x + downloadBox!.width).toBeLessThanOrEqual(width);
-        if (width >= 768) {
-          expect(downloadBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
-          expect(downloadBox!.y).toBeLessThan(titleBox!.y + titleBox!.height);
-          expect(downloadBox!.y + downloadBox!.height).toBeGreaterThan(titleBox!.y);
-        }
+        const editBox = await edit.boundingBox();
+        const tableBox = await table.boundingBox();
+        expect(downloadBox!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height);
+        expect(downloadBox!.y + downloadBox!.height).toBeLessThanOrEqual(tableBox!.y);
+        expect(editBox!.x).toBeGreaterThanOrEqual(downloadBox!.x + downloadBox!.width);
+        expect(editBox!.x + editBox!.width).toBeLessThanOrEqual(width);
+        expect(downloadBox!.y).toBeCloseTo(editBox!.y, 0);
       }
     }
     await page.setViewportSize({
