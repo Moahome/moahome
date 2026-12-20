@@ -47,10 +47,8 @@ import {
 import type { MonthlyCollectionFilters } from '../../../model/paymentPreviewTypes';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
 import { MonthlyDetail } from '../monthly-detail/monthlyDetail';
-import {
-  MONTHLY_STATUS_TONES,
-  PaymentBadge
-} from '../payment-badge/paymentBadge';
+import { MonthlyExportButton } from '../monthly-download/monthlyDownload';
+import { MonthlyPaymentBadge } from '../payment-badge/paymentBadge';
 import styles from './monthlyCollection.module.css';
 
 /** 월별 실제 입금 합계와 청구의 이월·충당·미수를 함께 표시하되 두 기준의 금액을 섞지 않습니다. */
@@ -191,11 +189,9 @@ month: string } | null>(() => {
       key: 'status',
       header: '상태',
       render: (row) => (
-        <PaymentBadge
-          tone={MONTHLY_STATUS_TONES[row.status]}
-        >
-          {row.status}
-        </PaymentBadge>
+        <MonthlyPaymentBadge
+          row={row}
+        />
       )
     },
     {
@@ -458,15 +454,27 @@ month: string } | null>(() => {
             >
               {selecting ? `${checkedIds.size}세대 선택` : `총 ${filtered.length}세대`}
             </span>
-            <Button
-              variant={'text'}
-              size={'sm'}
-              aria-pressed={selecting}
-              disabled={!filtered.length && !selecting}
-              onClick={onToggleSelection}
+            <div
+              className={styles['table-actions']}
+              role={'group'}
+              aria-label={'수납 편집 및 다운로드'}
             >
-              {selecting ? '완료' : '편집'}
-            </Button>
+              <MonthlyExportButton
+                month={month}
+                range={range}
+                filters={filters}
+                selectedRowKeys={selectedRowKeys}
+              />
+              <Button
+                variant={'text'}
+                size={'sm'}
+                aria-pressed={selecting}
+                disabled={!filtered.length && !selecting}
+                onClick={onToggleSelection}
+              >
+                {selecting ? '완료' : '편집'}
+              </Button>
+            </div>
           </div>
           <DataTable
             label={'세대별 월별 수납 현황'}

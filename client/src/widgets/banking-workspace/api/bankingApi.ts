@@ -84,6 +84,10 @@ export function readWorkspace(result: BankingWorkspaceData, propertyId: string):
       && (u.residentNames === undefined || (Array.isArray(u.residentNames) && u.residentNames.every((name) => typeof name === 'string')))) || !Array.isArray(result.rules)) {
     throw new ApiError(200, 'INVALID_RESPONSE', '통장 응답을 확인할 수 없습니다.');
   }
+  if (result.expenseRevisions !== undefined && (!result.expenseRevisions || typeof result.expenseRevisions !== 'object'
+    || Array.isArray(result.expenseRevisions) || Object.entries(result.expenseRevisions).some(([id, revision]) =>
+    !UUID.test(id) || !Number.isSafeInteger(revision) || revision < 1)))
+    throw new ApiError(200, 'INVALID_RESPONSE', '지출 취소 이력을 확인할 수 없습니다.');
   if (result.deletionGroups !== undefined && (!Array.isArray(result.deletionGroups)
     || result.deletionGroups.some((group) => !group || !UUID.test(group.id)
       || typeof group.requiresCancellation !== 'boolean' || !Array.isArray(group.transactionIds)
@@ -149,6 +153,33 @@ export async function confirmBankingExpense(propertyId: string, id: string, data
     url: `/api/properties/${propertyId}/banking/transactions/${id}/expense`,
     method: 'POST',
     data
+  }), propertyId);
+}
+
+/** 편집 시작 시의 확정 ID·과목을 함께 보내 중간에 변경된 지출을 덮어쓰지 않습니다. */
+export async function editBankingExpense(propertyId: string, expenseId: string, previousAccountCode: string | null, draft: ExpenseDraft) {
+  return readWorkspace(await authenticatedAPI<BankingWorkspaceData>({
+    url: `/api/properties/${propertyId}/banking/expenses/${expenseId}/edit`,
+    method: 'POST',
+    data: {
+      previousAccountCode,
+      expense: {
+        category: draft.category,
+        note: draft.note,
+        accountCode: draft.accountCode || null,
+        mode: draft.mode,
+        saveAsRule: draft.saveAsRule,
+        allocations: draft.allocations
+      }
+    }
+  }), propertyId);
+}
+
+/** 취소한 뒤 같은 출금이 재분류되더라도 처음 선택한 확정 지출에만 요청합니다. */
+export async function cancelBankingExpense(propertyId: string, expenseId: string) {
+  return readWorkspace(await authenticatedAPI<BankingWorkspaceData>({
+    url: `/api/properties/${propertyId}/banking/expenses/${expenseId}/cancel`,
+    method: 'POST'
   }), propertyId);
 }
 
@@ -235,6 +266,13 @@ export function bankingError(error: unknown): string {
   if (error.code === 'SETTLEMENT_PERIOD_LOCKED')
     return error.message;
   const messages: Record<string, string> = {
+    EXPENSE_CANCEL_NOT_ALLOWED: '은행 출금에서 직접 확정한 일반 지출만 수정하거나 취소할 수 있어요.',
+    EXPENSE_RECOVERY_LINKED: '외부부담금을 이미 회수한 지출은 수정할 수 없어요. 잔고·정산에서 회수 내역을 확인해주세요.',
+    EXPENSE_SETTLEMENT_EXCLUDED: '정산에서 제외한 외부부담금이 있어요. 잔고·정산에서 먼저 복원해주세요.',
+    EXPENSE_NOT_FOUND: '지출 내역이 변경됐어요. 거래를 다시 열어 확인해주세요.',
+    BANK_TRANSACTION_NOT_FOUND: '출금 원본을 찾을 수 없어요. 거래 목록을 다시 확인해주세요.',
+    EXPENSE_PAYABLE_LINKED: '미지급금에서 지급 연결을 먼저 해제해주세요.',
+    EXPENSE_REVISION_CONFLICT: '지출 확정 상태가 변경됐어요. 거래를 다시 열어 확인해주세요.',
     EXPENSE_BANK_LINK_CONFLICT: '연결할 거래가 변경됐거나 이미 처리됐어요. 같은 통장·거래일·금액의 미확정 출금과 수동 지출을 다시 확인해주세요.',
     EXPENSE_DUPLICATE_REVIEW_REQUIRED: '같은 조건의 수동 지출이 있어요. 기존 지출에 연결하거나 서로 다른 지출인지 확인해주세요.',
     INVALID_ACCOUNTING_ACCOUNT: '선택한 비용 과목을 확인해주세요.',
