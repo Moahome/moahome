@@ -1599,8 +1599,15 @@ test('같은 달 두 입금은 모두 확정하고 납부완료와 초과 선입
   const row = page.getByRole('row').filter({
     hasText: '102동 401호'
   });
-  await expect(row).toContainText('납부완료');
+  await expect(row.getByText('선입금', {
+    exact: true
+  })).toBeVisible();
   await row.click();
+  await expect(page.getByRole('region', {
+    name: '수납 요약'
+  }).getByText('선입금', {
+    exact: true
+  })).toBeVisible();
   await expect(page.getByRole('dialog')).toContainText(/선입금 잔액\s*50,000원/);
 });
 
@@ -4138,7 +4145,9 @@ for (const width of [1440]) {
     await expect(table).toContainText('선입금주민2');
     await expect(table.getByRole('row').filter({
       hasText: '선입금주민2'
-    })).toContainText('납부완료');
+    }).getByText('선입금', {
+      exact: true
+    })).toBeVisible();
     await expect(table).not.toContainText('선입금주민3');
     await expect(table.getByRole('row').filter({
       hasText: '선입금주민0'
@@ -4162,7 +4171,9 @@ for (const width of [1440]) {
     const prepaidRow = november.getByRole('row').filter({
       hasText: '선입금주민2'
     });
-    await expect(prepaidRow).toContainText('선입금');
+    await expect(prepaidRow.getByText('선입금', {
+      exact: true
+    })).toBeVisible();
     await expect(prepaidRow).not.toContainText('납부완료');
     await expect(prepaidRow.getByText('-20,000원', {
       exact: true

@@ -605,6 +605,20 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
   }).click();
   const modal = reportPreview(page);
   await expect(modal.getByRole('columnheader')).toHaveText(['세대', '세대 대표', '선입금 잔액', '상태']);
+  await expect(modal.getByRole('cell', {
+    name: '선입금',
+    exact: true
+  })).toHaveCount(2);
+  const excelReady = page.waitForEvent('download');
+  await modal.getByRole('button', {
+    name: 'Excel 다운로드',
+    exact: true
+  }).click();
+  const excel = await excelReady;
+  const workbook = unzipSync(new Uint8Array(await readFile((await excel.path())!)));
+  const xml = Object.entries(workbook).filter(([name]) => name.endsWith('.xml')).map(([, value]) => strFromU8(value)).join('');
+  expect(xml).toContain('>선입금<');
+  expect(xml).not.toContain('납부완료');
   await modal.getByRole('radio', {
     name: 'PDF',
     exact: true
@@ -629,6 +643,8 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
   const text = (await (await pdf.getPage(1)).getTextContent()).items.filter((item) => 'str' in item).map((item) => item.str).join(' ');
   expect(text).toContain('선입금 잔액');
   expect(text).toContain('20,000원');
+  expect(text).toMatch(/20,000원\s*선입금/);
+  expect(text).not.toContain('납부완료');
   expect(text).not.toContain('전월 이월액');
   expect(text).not.toContain('당월 발생액');
   await task.destroy();

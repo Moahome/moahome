@@ -47,10 +47,7 @@ import {
 import type { MonthlyCollectionFilters } from '../../../model/paymentPreviewTypes';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
 import { MonthlyDetail } from '../monthly-detail/monthlyDetail';
-import {
-  MONTHLY_STATUS_TONES,
-  PaymentBadge
-} from '../payment-badge/paymentBadge';
+import { MonthlyPaymentBadge } from '../payment-badge/paymentBadge';
 import styles from './monthlyCollection.module.css';
 
 /** 월별 실제 입금 합계와 청구의 이월·충당·미수를 함께 표시하되 두 기준의 금액을 섞지 않습니다. */
@@ -191,11 +188,9 @@ month: string } | null>(() => {
       key: 'status',
       header: '상태',
       render: (row) => (
-        <PaymentBadge
-          tone={MONTHLY_STATUS_TONES[row.status]}
-        >
-          {row.status}
-        </PaymentBadge>
+        <MonthlyPaymentBadge
+          row={row}
+        />
       )
     },
     {

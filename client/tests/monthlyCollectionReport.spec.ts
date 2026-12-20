@@ -119,6 +119,7 @@ test('상태·검색·동을 함께 적용해 필터 안의 세대와 합계만 
   };
   const selected = getMonthlyReportDocument(data);
   expect(selected.rows.map((row) => row[0])).toEqual(['103동 201호']);
+  expect(selected.rows[0].at(-1)).toBe('납부완료');
   expect(selected.total).toEqual(['합계', '', BigInt(0), BigInt(10000), BigInt(10000), '']);
   expect(selected.columns.map((column) => column.label)).not.toContain('미수금 잔액');
   expect(getMonthlyReportMetrics(selected).map((metric) => metric.label)).toEqual(['전월 이월액', '당월 발생액', '당월 수납 반영액']);
@@ -160,6 +161,7 @@ test('선입금 보고서는 미부과 세대와 완납 후 잔액을 함께 내
   expect(document.columns.map((column) => column.label)).toEqual(['세대', '세대 대표', '선입금 잔액', '상태']);
   expect(document.rows.map((row) => row[0])).toEqual(['103동 201호', '104동 401호']);
   expect(document.rows.map((row) => row[2])).toEqual([BigInt(5000), BigInt(30000)]);
+  expect(document.rows.map((row) => row[3])).toEqual(['선입금', '선입금']);
   expect(document.total?.[2]).toBe(BigInt(35000));
   expect(getMonthlyReportMetrics(document).at(-1)).toMatchObject({
     label: '선입금 잔액',
@@ -199,7 +201,7 @@ test('음수 선입금 이월은 보고서·합계·Excel에서 부호와 붉은
   data.ledger.openingCredits = [];
   const document = getMonthlyReportDocument(data);
   expect(document.rows[0][2]).toBe(BigInt(-70000));
-  expect(document.rows[0].at(-1)).toBe('납부완료');
+  expect(document.rows[0].at(-1)).toBe('선입금');
   expect(document.total?.[2]).toBe(BigInt(-70000));
   expect(getMonthlyReportMetrics(document)[0].tone).toBe('danger');
   const workbook = await createMonthlyWorkbook(data);

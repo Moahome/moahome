@@ -187,7 +187,7 @@ export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): Mon
       status = '납부완료';
     else if (statusApplied > BigInt(0))
       status = '일부납부';
-    // 당월 관리비의 납부 상태를 우선하며, 부과 없이 잔액만 보유한 세대를 선입금으로 표시합니다.
+    // 완납 세대는 납부완료 집계에 유지하고, 부과 없이 잔액만 보유한 세대는 선입금으로 분류합니다.
     if (!billedUnitIds.has(unit.id) && prepaid > BigInt(0))
       status = '선입금';
     if (settlementPending)
@@ -211,6 +211,11 @@ export function getMonthlyPreviewRows(ledger: PreviewLedger, month: string): Mon
 
     return row;
   }).filter((row) => billedUnitIds.has(row.unitId) || row.prepaid > BigInt(0));
+}
+
+/** 완납 후에도 잔액이 남으면 배지에서 선입금을 알리고 정산 확인 등 다른 상태는 유지합니다. */
+export function getMonthlyBadgeStatus(row: Pick<MonthlyPreviewRow, 'status' | 'prepaid'>): MonthlyPreviewRow['status'] {
+  return row.status === '납부완료' && row.prepaid > BigInt(0) ? '선입금' : row.status;
 }
 
 /** 누적 미수에서 해당 월 신규 청구에 남은 부분만 구분하며 기존의 오래된 청구 우선 충당을 유지합니다. */

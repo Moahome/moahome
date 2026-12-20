@@ -10,6 +10,7 @@ import {
   getReportPeriodLabel
 } from '@/shared/lib/pdf-report';
 import {
+  getMonthlyBadgeStatus,
   getPreviewBuildingOptions,
   filterMonthlyPreviewRows
 } from './paymentPreview';
@@ -101,9 +102,19 @@ export function getMonthlyReportDocument(data: MonthlyReportSnapshot): ReportDef
       label: '조회 세대',
       value: countLabel
     }],
-    rows: rows.map((row) => [...(multipleMonths ? [row.month] : []), ...(prepaid
-      ? [row.unitLabel, row.representativeName, row.prepaid, row.status]
-      : [row.unitLabel, row.representativeName, row.carry, row.billed + (row.settlementAmount ?? BigInt(0)), ...(showApplied ? [row.applied] : []), ...(showBalance ? [row.settlementPending ? '정산 확인 필요' : row.balance] : []), row.status])]),
+    // 필터와 합계는 그대로 두고 모든 보고서의 상태 열에 목록과 같은 월말 잔액 기준을 적용합니다.
+    rows: rows.map((row) => [
+      ...(multipleMonths ? [row.month] : []),
+      row.unitLabel,
+      row.representativeName,
+      ...(prepaid ? [row.prepaid] : [
+        row.carry,
+        row.billed + (row.settlementAmount ?? BigInt(0)),
+        ...(showApplied ? [row.applied] : []),
+        ...(showBalance ? [row.settlementPending ? '정산 확인 필요' : row.balance] : [])
+      ]),
+      getMonthlyBadgeStatus(row)
+    ]),
     total: ['합계', ...(multipleMonths ? [''] : []), ...(prepaid ? ['', sum('prepaid'), ''] : ['', sum('carry'), sum('billed'), ...(showApplied ? [sum('applied')] : []), ...(showBalance ? [balance] : []), ''])],
     note: multipleMonths ? `※ 이월은 ${summaryRange.startMonth}, 미수·선입금은 ${summaryRange.endMonth} 기준 잔액입니다. 발생·수납 반영액만 합산하며 선택하지 않은 행은 제외합니다. 금액은 원 단위입니다.` : prepaid ? '※ 선입금 잔액은 당월까지 발생한 관리비를 차감하고 남은 월말 잔액입니다. 기존 인계 선납을 포함하며 당월 실제 입금액과 다릅니다. 금액은 원 단위입니다.' : unpaid
       ? '※ 미수금 잔액은 청구에 충당된 금액을 제외한 실제 미납 금액입니다. 금액은 원 단위입니다.'
