@@ -26,6 +26,7 @@ export function AllocationEditor({
   draft,
   buildings,
   expenseAccounts,
+  accountDisabled = false,
   onChange,
   disabled = false,
   purpose = 'expense',
@@ -39,6 +40,7 @@ export function AllocationEditor({
   limits?: Readonly<Record<string, string | null>>;
   validationError?: string;
   expenseAccounts?: readonly ExpenseAccountOption[];
+  accountDisabled?: boolean;
   total: string;
 draft: ExpenseDraft;
 buildings: { id: string;
@@ -150,7 +152,7 @@ sectioned?: boolean;
           <ExpenseAccountSelect
             value={draft.accountCode}
             options={expenseAccounts}
-            disabled={disabled}
+            disabled={disabled || accountDisabled}
             onChange={(accountCode) => onChange({
               ...draft,
               accountCode
