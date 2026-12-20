@@ -43,9 +43,13 @@ public class PayableSourceService {
 				.map(link -> {
 					Expense expense = sources.get(link.getExpenseId());
 					if (expense == null) throw new IllegalStateException("Missing payable expense source");
+					// 지급 연결 해제 후 지출 확정을 취소해도 과거 지급 내역에서 은행 출금을 열 수 있어야 합니다.
+					UUID source = expense.getBankTransactionId();
+					if (source == null)
+						source = expense.getCanceledBankTransactionId();
 					return new PayableResponse.Settlement(link.getId(), link.getExpenseId(), link.getPaymentDate(),
 						link.getAmount().toPlainString(), link.getStatus(), "/banking/transactions/"
-							+ (expense.getBankTransactionId() == null ? expense.getId() : expense.getBankTransactionId()));
+							+ (source == null ? expense.getId() : source));
 				}).toList();
 			BigDecimal paid = payments.stream().filter(link -> "ACTIVE".equals(link.status()))
 				.map(link -> new BigDecimal(link.amount())).reduce(BigDecimal.ZERO, BigDecimal::add);

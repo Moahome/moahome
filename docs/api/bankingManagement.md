@@ -2,7 +2,7 @@
 
 상태: 2026-10-17 **입출금 업로드·선택 처리·수납 연결·지출 배분 구현**. 업무 기준은 [도메인 규칙](../domain/domainRules.md#통장-관리-페이지와-특수-배분-2026-10-17), 데이터는 [ERD](../domain/erd.md#94-공용-통장-거래-분류), 화면은 [Client 설계](../../client/docs/bankingManagement.md), 저장은 [Server 설계](../../server/docs/bankingManagement.md)를 따릅니다.
 
-2026-10-23 후속 요청 중 **은행 코드별 업로드·신한은행 매핑 수정·입금 중복 보완을 구현**했습니다. 적용 범위는 아래 [구현 상태](#은행-코드별-업로드-구현-상태-2026-10-23)를 따릅니다. 수동 지출의 등록·배분·조회·감사 보존 삭제와 [은행 출금 연결](#수동-지출과-은행-출금-연결-2026-11-27)을 구현했습니다. 별도 연결 해제·확정 지출 병합·일반 취소는 후속 범위입니다. 은행별 지원·식별 기준은 이 계약의 구현 절을 따릅니다.
+2026-10-23 후속 요청 중 **은행 코드별 업로드·신한은행 매핑 수정·입금 중복 보완을 구현**했습니다. 적용 범위는 아래 [구현 상태](#은행-코드별-업로드-구현-상태-2026-10-23)를 따릅니다. 수동 지출의 등록·배분·조회·감사 보존 삭제와 [은행 출금 연결](#수동-지출과-은행-출금-연결-2026-11-27)을 구현했습니다. [일반 지출 확정 취소](#일반-지출-확정-취소-2026-12-20)를 지원합니다. 별도 연결 해제·확정 지출 병합·수동 지출 취소는 후속 범위입니다. 은행별 지원·식별 기준은 이 계약의 구현 절을 따릅니다.
 
 ## 사용자 요청과 구현 범위
 
@@ -36,18 +36,33 @@
 
 | 메서드·경로 | 요청 | 응답 |
 | --- | --- | --- |
-| GET `/workspace` | 없음 | `propertyId, asOf, buildings, units, rows, rules` |
+| GET `/workspace` | 없음 | `propertyId, asOf, buildings, units, rows, rules, expenseRevisions` |
 | POST `/import/preview` | multipart `file` | `propertyId, rows, duplicateCount, beforeCutoffCount` |
 | POST `/import` | multipart `file`, JSON part `selection` | 최신 Workspace |
 | POST `/transactions/{id}/expense` | JSON Expense | 최신 Workspace |
+| POST `/expenses/{expenseId}/cancel` | 없음 | 최신 Workspace |
 
 `selection`은 `{ rows: [{ id, unitId?, incomeCategory?, incomeNote?, expense? }] }`입니다. `id`는 파일 미리보기 거래 키에서 파생한 선택 ID이며 저장된 원본 UUID와 다릅니다. 선택은 1~5,000개, 중복 ID·다른 파일 ID·인계 이전·입금에 지출 설정·출금에 입금 설정은 거부합니다. `unitId`와 `incomeCategory`를 동시에 지정하지 않습니다. 금액·일시는 요청값을 받지 않고 파일을 다시 읽습니다.
 
-Expense는 `{ category, note?, mode, saveAsRule, allocations }`, mode는 `EQUAL / RATIO / AMOUNT`입니다. allocations는 `{ buildingId?, label?, amount?, percentage? }` 1~100개입니다. 실제 동은 같은 관리대상의 활성 동만 허용하고 표시명은 서버가 조회합니다. 외부·공통은 buildingId 없이 label을 입력합니다. `category`는 화면의 지출명 값이며 기존 API 키를 유지합니다. Client는 은행 원본 내용으로 초기화하고 관리자가 변경할 수 있습니다. category·label은 100자, note는 선택 500자입니다. 금액은 원 단위 숫자 문자열, percentage는 소수점 둘째 자리까지입니다. 불필요한 선택 문자열의 공백은 미입력으로 정리합니다.
+Expense는 `{ category, note?, mode, saveAsRule, allocations, expenseRevision? }`, mode는 `EQUAL / RATIO / AMOUNT`입니다. allocations는 `{ buildingId?, label?, amount?, percentage? }` 1~100개입니다. 실제 동은 같은 관리대상의 활성 동만 허용하고 표시명은 서버가 조회합니다. 외부·공통은 buildingId 없이 label을 입력합니다. `category`는 화면의 지출명 값이며 기존 API 키를 유지합니다. Client는 은행 원본 내용으로 초기화하고 관리자가 변경할 수 있습니다. category·label은 100자, note는 선택 500자입니다. 금액은 원 단위 숫자 문자열, percentage는 소수점 둘째 자리까지입니다. 불필요한 선택 문자열의 공백은 미입력으로 정리합니다.
 
 은행 원본의 Workspace.rows는 원본 UUID·계좌·날짜·선택 시간·지출명·메모·양수 금액·선택 거래 후 잔액·INCOME/EXPENSE·수납 ID·표시 상태·세대/항목 표시·선택 지출 배분입니다. 규칙에는 계좌·내용 HMAC 키·지출명·배분 방식·당시 배분을 반환합니다. 원본 일시와 금액을 편집하는 API는 없습니다.
 
 주요 오류: `INVALID_BANK_FILE / INVALID_BANK_HEADER / INVALID_BANK_ROW / BANK_ROW_LIMIT / EMPTY_BANK_FILE / INVALID_BANK_SELECTION / INVALID_EXPENSE_TARGET / INVALID_EXPENSE_ALLOCATION / EXPENSE_ALLOCATION_MISMATCH / ALLOCATION_REMAINDER_REQUIRED / BANK_REQUEST_CONFLICT / BANK_TRANSACTION_NOT_FOUND`. 형식 오류는 400, 없는 거래는 404, 업무 충돌은 409이며 권한·DB 오류는 기존 보호된 오류 계약을 재사용합니다. 수납 오류는 [기존 계약](paymentApi.md)을 따릅니다.
+
+## 일반 지출 수정 (2026-12-20)
+
+- `POST /api/properties/{propertyId}/banking/expenses/{expenseId}/edit`은 [수정 대상과 권한](../domain/domainRules.md#일반-지출-수정-2026-12-20)에 따라 현재 `rows[].expense.id`의 확정본을 교체합니다. `previousAccountCode`에는 편집 시작 당시 표시된 계정 코드 또는 미지정이면 null을 전달합니다. `expense`에는 확정과 같은 category, note, accountCode, mode, allocations, saveAsRule을 보냅니다. 통장·출금액·거래일시는 수정 입력으로 받지 않습니다.
+- 성공하면 200과 최신 Workspace를 반환합니다. 원본 `row.id`는 같고 `status`는 CONFIRMED로 유지되며 `expense.id`가 바뀝니다. 출금의 `expenseRevisions`도 1 증가합니다.
+- 중복 판정은 수정 전 지출 ID로 합니다. 응답 유실 시 동일 본문으로 재시도하거나 Workspace에서 같은 원본의 현재 지출을 조회합니다. 같은 사용자가 같은 내용으로 이미 수정했고 그 수정본이 유효하면 최신 결과를 반환합니다. 다른 본문은 `409 BANK_REQUEST_CONFLICT`, 이미 취소·재수정되었거나 현재 과목이 바뀌었으면 `409 EXPENSE_REVISION_CONFLICT`로 거부합니다.
+- `409 EXPENSE_RECOVERY_LINKED`는 회수 연결, `409 EXPENSE_SETTLEMENT_EXCLUDED`는 정산 제외 중인 부담처입니다. 기존 확정의 과목·배분 검증 및 아래 취소의 원본·권한·마감·지급·이체 제한을 적용합니다.
+
+## 일반 지출 확정 취소 (2026-12-20)
+
+- `POST /api/properties/{propertyId}/banking/expenses/{expenseId}/cancel`은 [일반 지출 확정 취소 기준](../domain/domainRules.md#일반-지출-확정-취소-2026-12-20)에 따라 `rows[].expense.id` 한 건 전체를 취소합니다. 원본의 `row.id`는 유지하고 `status=PENDING`, `expense=null`로 돌려줍니다. 취소한 지출의 규칙 제안과 외부 회수 연결은 유효 집계에서 제외하고 회수 입금의 사용 가능액을 복원합니다.
+- 중복 요청은 같은 확정 지출 ID로 판정합니다. 응답 유실 시 같은 경로로 재시도하거나 `GET /workspace`에서 원본의 상태와 지출 ID를 확인합니다. 이미 취소한 ID는 최신 Workspace를 반환합니다. 그 사이 재확정한 지출은 새 ID를 가지며 이전 취소의 영향을 받지 않습니다.
+- Workspace의 `expenseRevisions`는 미삭제 출금 원본 UUID별 누적 취소·수정 횟수입니다. 항목이 없으면 0입니다. 출금 재확정 시 조회한 값을 `expenseRevision`으로 보냅니다. 생략은 0으로 처리하고 이전 확정·업로드의 지연 재전송은 `409 EXPENSE_REVISION_CONFLICT`로 거부합니다.
+- 다른 대상·없는 지출은 `404 EXPENSE_NOT_FOUND`, 삭제된 원본은 `404 BANK_TRANSACTION_NOT_FOUND`입니다. 수동 지출은 연결 여부와 관계없이 `409 EXPENSE_CANCEL_NOT_ALLOWED`입니다. 미지급금 지급 연결·회계 이체 연결·월 마감은 각각 `409 EXPENSE_PAYABLE_LINKED`, `409 BANK_TRANSFER_CANCEL_REQUIRED`, `409 SETTLEMENT_PERIOD_LOCKED`로 거부합니다.
 
 ## 조회와 구현 한계
 
@@ -55,7 +70,7 @@ Expense는 `{ category, note?, mode, saveAsRule, allocations }`, mode는 `EQUAL 
 
 기존 저장 입금의 날짜·정규화 입금자·금액 중복 키는 보존하며 신규 입금 식별은 아래 2026-10-23 구현을 따릅니다. 출금은 방향 접두어와 선택 시간·잔액을 포함합니다. 동일 조건의 입금·출금은 충돌하지 않습니다. 시간·잔액 유무가 다른 양식을 섞은 출금 중복 대사와 은행 정정 거래는 후속 범위입니다.
 
-기타 입금은 세대 수납과 분리합니다. 동별 보유금·외부 회수는 아래 후속 API를 사용합니다. 환불 원거래 연결·회계전표·월 마감은 구현하지 않았습니다. 확정 지출의 직접 덮어쓰기는 지원하지 않습니다. 잘못 가져온 거래는 아래 선택 삭제 후 재등록할 수 있습니다. 기존 `/payments/*` 주소는 호환용으로 유지하고 사이드바에는 통장 관리만 표시합니다.
+기타 입금은 세대 수납과 분리합니다. 동별 보유금·외부 회수는 아래 후속 API를 사용합니다. 일반 환불 원거래 연결·회계전표는 후속 범위입니다. 확정 지출의 직접 덮어쓰기는 지원하지 않습니다. 잘못 가져온 거래는 아래 선택 삭제 후 재등록할 수 있습니다. 기존 `/payments/*` 주소는 호환용으로 유지하고 사이드바에는 통장 관리만 표시합니다.
 
 ## 동별 잔고·외부 회수 API
 
@@ -269,7 +284,7 @@ accounts의 각 항목은 `calculatedBalance: 원 단위 부호 있는 문자열
 
 등록과 전체 배분은 같은 관리대상 잠금·트랜잭션에서 저장합니다. 같은 사용자·대상·요청 ID와 같은 내용의 재시도는 중복 반영하지 않고 다른 내용은 `BANK_REQUEST_CONFLICT`입니다. 날짜 오류는 `INVALID_MANUAL_EXPENSE_DATE`, 금액 오류는 `INVALID_MANUAL_EXPENSE`이며 기존 통장·권한·배분 오류를 함께 사용합니다.
 
-수동 지출은 거래·지출 목록·월별 지출 합계·엑셀·동별 원장과 통장 계산 잔액에 반영됩니다. 외부 부담분은 관리 동 지출 합계에서 제외하며 기존 정산으로 회수합니다. 은행 확인 잔액·확인 시각은 변경하지 않습니다. 기준일 이전 출금은 기존 누적·역산 계산을 따릅니다. 감사 보존 삭제와 은행 출금 연결은 후속 구현을 따릅니다. 일반 취소·별도 연결 해제·확정 지출 병합은 후속 범위입니다.
+수동 지출은 거래·지출 목록·월별 지출 합계·엑셀·동별 원장과 통장 계산 잔액에 반영됩니다. 외부 부담분은 관리 동 지출 합계에서 제외하며 기존 정산으로 회수합니다. 은행 확인 잔액·확인 시각은 변경하지 않습니다. 기준일 이전 출금은 기존 누적·역산 계산을 따릅니다. 감사 보존 삭제와 은행 출금 연결은 후속 구현을 따릅니다. 수동 지출 취소·별도 연결 해제·확정 지출 병합은 후속 범위입니다.
 
 
 ## 사용 종료 통장 조회 계약 (2026-10-23 후속)
@@ -315,7 +330,7 @@ checks는 실제 확인시점·기록시점 내림차순의 전체 이력이며 
 
 ## 후속 정책과 계약 검토
 
-- 수동 지출 은행 연결·원본 삭제의 처리는 아래 2026-11-27 계약을 따릅니다. 일반 취소·별도 연결 해제·이미 확정된 두 지출의 병합은 후속 범위입니다.
+- 수동 지출 은행 연결·원본 삭제의 처리는 아래 2026-11-27 계약을 따릅니다. 수동 지출 취소·별도 연결 해제·이미 확정된 두 지출의 병합은 후속 범위입니다.
 - 식별 정보가 부족한 중복 거래의 관리자 검토·대사 UI와 강제 통과 API는 없습니다. 현재 `BANK_DUPLICATE_REVIEW_REQUIRED`로 요청을 거부합니다.
 - 농협 음수 이동의 원지출 환입·취소 연결, 농협·수협의 별도 기관 코드 양식, 서로 다른 계좌의 외부 회수는 후속 검토입니다.
 

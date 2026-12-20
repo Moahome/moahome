@@ -513,7 +513,7 @@ public class BankingBalanceService {
 		    .collect(Collectors.toMap(e -> e.getId(), e -> e));
 		List<ExpenseAllocation> parts = allParts.stream().filter(a -> expenseById.containsKey(a.getExpenseId()))
 		    .toList();
-		// 삭제한 출금의 회수 연결은 이력만 유지하고 기타 입금의 사용 가능액을 다시 엽니다.
+		// 확정을 취소한 지출과 삭제한 출금의 회수 연결은 이력만 유지하고 기타 입금의 사용 가능액을 다시 엽니다.
 		Map<UUID, ExpenseAllocation> partsById = parts.stream().collect(Collectors.toMap(ExpenseAllocation::getId, a -> a));
 		Set<UUID> liveParts = parts.stream().map(a -> a.getId()).collect(Collectors.toSet());
 		List<ExternalSettlementLink> savedLinks = allLinks.stream()
@@ -1210,8 +1210,11 @@ public class BankingBalanceService {
 				throw new BankingException("EXTERNAL_SETTLEMENT_DECISION_CONFLICT");
 			return;
 		}
-		allocations.findById(request.allocationId())
+		// 편집·취소 전 화면에서 보낸 제외 요청이 보존용 배분에 새 정산 이력을 남기지 않게 합니다.
+		var part = allocations.findById(request.allocationId())
 		    .filter(a -> property.equals(a.getPropertyId()) && a.getBuildingId() == null)
+		    .orElseThrow(() -> new BankingException("INVALID_EXTERNAL_SETTLEMENT"));
+		expenses.findById(part.getExpenseId()).filter(expense -> expense.getDeletedAt() == null)
 		    .orElseThrow(() -> new BankingException("INVALID_EXTERNAL_SETTLEMENT"));
 		var latest = decisions.findFirstByPropertyIdAndAllocationIdOrderByRevisionDesc(property,
 		    request.allocationId());
