@@ -86,36 +86,13 @@
   font-weight: 700;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 359px) {
   .header {
     flex-wrap: wrap;
-    padding: 16px;
-  }
-
-  .icon {
-    width: 24px;
-    height: 24px;
-  }
-
-  .name {
-    min-width: 76px;
   }
 
   .amount-column {
-    max-width: 100%;
     margin-left: auto;
   }
 
-  .amount {
-    font-size: 22px;
-  }
-
-  .details > div {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .details dd {
-    margin-left: auto;
-  }
 }

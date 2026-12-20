@@ -43,14 +43,6 @@
     flex-direction: column;
   }
 
-  .body {
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-  }
-
   &:focus-visible {
     outline: 2px solid var(--border);
     outline-offset: 0;
@@ -297,20 +289,8 @@
   line-height: 1.6;
 }
 
-.cancellation {
-  display: grid;
-  gap: 12px;
-  font-size: 14px;
-  line-height: 1.6;
-
-  [role='alert'] {
-    color: var(--danger);
-  }
-}
-
 .actions {
   display: flex;
-  gap: 8px;
   justify-content: flex-end;
 }
 

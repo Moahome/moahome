@@ -24,7 +24,6 @@ import type { MonthlyPreviewRow } from '../../../model/paymentPreviewTypes';
 import { usePaymentWorkspace } from '../../payment-workspace-provider/paymentWorkspaceProvider';
 import {
   MONTHLY_STATUS_TONES,
-  MonthlyPaymentBadge,
   PaymentBadge
 } from '../payment-badge/paymentBadge';
 import styles from './monthlyDetail.module.css';
@@ -125,9 +124,11 @@ export function MonthlyDetail({
               <p>
                 {summary.label}
               </p>
-              <MonthlyPaymentBadge
-                row={row}
-              />
+              <PaymentBadge
+                tone={MONTHLY_STATUS_TONES[row.status]}
+              >
+                {row.status}
+              </PaymentBadge>
             </div>
             <strong
               className={styles['summary-amount']}

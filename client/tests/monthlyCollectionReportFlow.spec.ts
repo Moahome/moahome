@@ -70,7 +70,7 @@ test('수납 요약 도움말은 음수 이월과 신규 청구·선입금 충�
   }
 });
 
-test('모바일 수납 상태는 한 줄에서 가로 이동하고 편집 옆에서 다운로드를 열 수 있음', async ({ page }) => {
+test('모바일 수납 상태는 한 줄에서 가로 이동하고 제목 영역에서 다운로드를 열 수 있음', async ({ page }) => {
   await page.setViewportSize({
     width: 390,
     height: 844
@@ -91,8 +91,11 @@ test('모바일 수납 상태는 한 줄에서 가로 이동하고 편집 옆에
   await tabs.getByRole('button', {
     name: /전체/
   }).click();
-  const download = page.getByRole('group', {
-    name: '수납 편집 및 다운로드'
+  const download = page.locator('header').filter({
+    has: page.getByRole('heading', {
+      name: '월별 수납 현황',
+      level: 1
+    })
   }).getByRole('button', {
     name: '다운로드',
     exact: true
@@ -324,8 +327,11 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('table', {
       name: '세대별 월별 수납 현황',
     }).getByRole('rowheader')).toHaveCount(10);
-    const opener = page.getByRole('group', {
-      name: '수납 편집 및 다운로드'
+    const opener = page.locator('header').filter({
+      has: page.getByRole('heading', {
+        name: '월별 수납 현황',
+        level: 1,
+      }),
     }).getByRole('button', {
       name: '다운로드',
       exact: true,
@@ -599,20 +605,6 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
   }).click();
   const modal = reportPreview(page);
   await expect(modal.getByRole('columnheader')).toHaveText(['세대', '세대 대표', '선입금 잔액', '상태']);
-  await expect(modal.getByRole('cell', {
-    name: '선입금',
-    exact: true
-  })).toHaveCount(2);
-  const excelReady = page.waitForEvent('download');
-  await modal.getByRole('button', {
-    name: 'Excel 다운로드',
-    exact: true
-  }).click();
-  const excel = await excelReady;
-  const workbook = unzipSync(new Uint8Array(await readFile((await excel.path())!)));
-  const xml = Object.entries(workbook).filter(([name]) => name.endsWith('.xml')).map(([, value]) => strFromU8(value)).join('');
-  expect(xml).toContain('>선입금<');
-  expect(xml).not.toContain('납부완료');
   await modal.getByRole('radio', {
     name: 'PDF',
     exact: true
@@ -637,8 +629,6 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
   const text = (await (await pdf.getPage(1)).getTextContent()).items.filter((item) => 'str' in item).map((item) => item.str).join(' ');
   expect(text).toContain('선입금 잔액');
   expect(text).toContain('20,000원');
-  expect(text).toMatch(/20,000원\s*선입금/);
-  expect(text).not.toContain('납부완료');
   expect(text).not.toContain('전월 이월액');
   expect(text).not.toContain('당월 발생액');
   await task.destroy();
@@ -661,7 +651,7 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
 });
 
 for (const width of [1440]) {
-  test(`선택 수납 다운로드 ${width}px는 페이지 간 선택을 유지하고 선택한 세대만 Excel·PDF·PNG에 담는다`, async ({ page }, testInfo) => {
+  test(`선택 수납 다운로드 ${width}px는 페이지 간 선택을 유지하고 선택한 세대만 Excel·PDF·PNG에 담는다`, async ({ page }) => {
     test.setTimeout(60000);
     await page.setViewportSize({
       width,
@@ -686,16 +676,7 @@ for (const width of [1440]) {
         amount: '50000',
         status: 'ISSUED' as const
       }));
-      // 같은 달 10만원 입금에서 5만원을 충당한 세대의 미수금 잔액은 -5만원으로 내보냅니다.
-      data.payments.payments = [{
-        ...data.payments.payments[2],
-        id: settlementId(13000),
-        unitId: data.payments.units[1].id,
-        status: 'CONFIRMED',
-        date: '2026-10-10',
-        amount: '100000',
-        allocations: []
-      }];
+      data.payments.payments = [];
       data.payments.openingCredits = [];
       return data;
     };
@@ -718,9 +699,6 @@ for (const width of [1440]) {
       exact: true
     });
     await expect(downloadButton).toBeDisabled();
-    await expect(page.getByRole('group', {
-      name: '수납 편집 및 다운로드'
-    }).getByRole('button')).toHaveText(['선택 다운로드', '완료']);
     await table.getByRole('row').filter({
       hasText: '102동 201호'
     }).click();
@@ -787,7 +765,6 @@ for (const width of [1440]) {
     const xml = Object.values(files).map((file) => strFromU8(file)).join('');
     for (const label of ['102동 201호', '102동 202호', '102동 212호']) expect(xml).toContain(label);
     expect(xml).not.toContain('102동 203호');
-    expect(xml).toContain('>-50000<');
     await modal.getByRole('radio', {
       name: 'PDF',
       exact: true
@@ -821,7 +798,6 @@ for (const width of [1440]) {
     for (const label of ['102동 201호', '102동 202호', '102동 212호']) expect(text).toContain(label);
     expect(text).not.toContain('102동 203호');
     expect(text).toContain('150,000');
-    expect(text).toContain('-50,000원');
     await modal.getByRole('radio', {
       name: '이미지 (PNG)',
       exact: true
@@ -832,7 +808,6 @@ for (const width of [1440]) {
       exact: true
     }).click();
     const png = await pngReady;
-    await png.saveAs(testInfo.outputPath(png.suggestedFilename()));
     expect(png.suggestedFilename()).toBe(`모아빌라_수납현황_2026-10_전체_선택3세대.${pageCount > 1 ? 'zip' : 'png'}`);
     const bytes = new Uint8Array(await readFile((await png.path())!));
     const images = pageCount > 1 ? Object.values(unzipSync(bytes)) : [bytes];

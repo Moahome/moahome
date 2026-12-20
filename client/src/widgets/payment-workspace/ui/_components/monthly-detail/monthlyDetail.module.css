@@ -4,15 +4,10 @@
   margin: auto;
   padding: 0;
   overflow: auto;
-  scrollbar-width: none;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--card);
   color: var(--foreground);
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 
   &::backdrop {
     background: color-mix(in srgb, var(--foreground) 35%, transparent);

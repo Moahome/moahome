@@ -66,7 +66,6 @@ export type BankingAccount = {
 };
 
 export type BankingWorkspaceData = {
-  expenseRevisions?: Record<string, number>;
   deletionGroups?: {
     id: string;
     transactionIds: string[];
@@ -127,7 +126,6 @@ export type BankingSelection = {
 
 export type BankingExpenseInput = ExpenseDraft & {
   separateExpense?: boolean;
-  expenseRevision?: number;
 };
 
 export type {

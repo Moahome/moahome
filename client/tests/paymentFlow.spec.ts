@@ -1104,13 +1104,13 @@ for (const view of ['matching', 'monthly'] as const) {
         }).boundingBox();
         const searchBox = await search.boundingBox();
         expect(searchBox!.y + searchBox!.height).toBeLessThan(tabs!.y);
-        const actions = card.getByRole('group', {
-          name: '수납 편집 및 다운로드'
+        const title = page.getByRole('heading', {
+          name: '월별 수납 현황',
+          level: 1
         });
-        const edit = actions.getByRole('button', {
-          name: '편집'
-        });
-        const download = actions.getByRole('button', {
+        const download = page.locator('header').filter({
+          has: title
+        }).getByRole('button', {
           name: '다운로드',
           exact: true
         });
@@ -1118,13 +1118,16 @@ for (const view of ['matching', 'monthly'] as const) {
         await expect(download).toHaveCSS('color', 'rgb(37, 99, 235)');
         await expect(download.locator('svg')).toHaveCount(1);
         const downloadBox = await download.boundingBox();
-        const editBox = await edit.boundingBox();
-        const tableBox = await table.boundingBox();
-        expect(downloadBox!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height);
-        expect(downloadBox!.y + downloadBox!.height).toBeLessThanOrEqual(tableBox!.y);
-        expect(editBox!.x).toBeGreaterThanOrEqual(downloadBox!.x + downloadBox!.width);
-        expect(editBox!.x + editBox!.width).toBeLessThanOrEqual(width);
-        expect(downloadBox!.y).toBeCloseTo(editBox!.y, 0);
+        const titleBox = await title.boundingBox();
+        const summaryBox = await summary.boundingBox();
+        expect(downloadBox!.y + downloadBox!.height).toBeLessThan(summaryBox!.y);
+        expect(downloadBox!.x).toBeGreaterThanOrEqual(0);
+        expect(downloadBox!.x + downloadBox!.width).toBeLessThanOrEqual(width);
+        if (width >= 768) {
+          expect(downloadBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+          expect(downloadBox!.y).toBeLessThan(titleBox!.y + titleBox!.height);
+          expect(downloadBox!.y + downloadBox!.height).toBeGreaterThan(titleBox!.y);
+        }
       }
     }
     await page.setViewportSize({
@@ -1596,15 +1599,8 @@ test('같은 달 두 입금은 모두 확정하고 납부완료와 초과 선입
   const row = page.getByRole('row').filter({
     hasText: '102동 401호'
   });
-  await expect(row.getByText('선입금', {
-    exact: true
-  })).toBeVisible();
+  await expect(row).toContainText('납부완료');
   await row.click();
-  await expect(page.getByRole('region', {
-    name: '수납 요약'
-  }).getByText('선입금', {
-    exact: true
-  })).toBeVisible();
   await expect(page.getByRole('dialog')).toContainText(/선입금 잔액\s*50,000원/);
 });
 
@@ -4142,9 +4138,7 @@ for (const width of [1440]) {
     await expect(table).toContainText('선입금주민2');
     await expect(table.getByRole('row').filter({
       hasText: '선입금주민2'
-    }).getByText('선입금', {
-      exact: true
-    })).toBeVisible();
+    })).toContainText('납부완료');
     await expect(table).not.toContainText('선입금주민3');
     await expect(table.getByRole('row').filter({
       hasText: '선입금주민0'
@@ -4168,9 +4162,7 @@ for (const width of [1440]) {
     const prepaidRow = november.getByRole('row').filter({
       hasText: '선입금주민2'
     });
-    await expect(prepaidRow.getByText('선입금', {
-      exact: true
-    })).toBeVisible();
+    await expect(prepaidRow).toContainText('선입금');
     await expect(prepaidRow).not.toContainText('납부완료');
     await expect(prepaidRow.getByText('-20,000원', {
       exact: true

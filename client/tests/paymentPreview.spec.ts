@@ -14,7 +14,6 @@ import {
   getReceiptRefundBalance,
   getPreviewChargeLabel,
   getPreviewDueDate,
-  getMonthlyBadgeStatus,
   getMonthlyPreviewRows,
   getMonthlyPreviewIncome,
   getPreviewBilledUnits,
@@ -374,10 +373,7 @@ test('초과 납부는 미수금을 음수로 만들지 않고 선입금 잔액�
     }]
   };
   const pending=getMonthlyPreviewRows(adjusted,'2026-10').find((item)=>item.unitId==='101')!;
-  expect(pending.settlementAmount).toBe(-BigInt(1000));
-  expect(pending.status).toBe('정산 확인 필요');
-  expect(pending.prepaid).toBe(BigInt(50000));
-  expect(getMonthlyBadgeStatus(pending)).toBe('정산 확인 필요');
+  expect(pending.settlementAmount).toBe(-BigInt(1000));expect(pending.status).toBe('정산 확인 필요');expect(pending.prepaid).toBe(BigInt(50000));
   expect(getMonthlyPreviewRows(adjusted,'2026-11').find((item)=>item.unitId==='101')!.settlementPending).toBe(true);
 });
 
@@ -675,7 +671,7 @@ test('부과 없는 선입금 세대도 월말 잔액으로 표시하며 취소�
 });
 
 
-test('완납 후 잔액이 남으면 납부완료 집계를 유지하고 선입금 배지를 표시한다', () => {
+test('선입금은 음수 이월·잔액으로 보존하되 당월 관리비가 모두 충당되면 납부완료로 표시한다', () => {
   const ledger = createPaymentSample();
   const unitId = ledger.units[0].id;
   ledger.units = [ledger.units[0]];
@@ -701,9 +697,7 @@ test('완납 후 잔액이 남으면 납부완료 집계를 유지하고 선입�
   const october = getMonthlyPreviewRows(ledger, '2026-10')[0];
   expect(october.prepaid).toBe(BigInt(70000));
   expect(october.status).toBe('납부완료');
-  expect(getMonthlyBadgeStatus(october)).toBe('선입금');
   const november = getMonthlyPreviewRows(ledger, '2026-11')[0];
-  expect(getMonthlyBadgeStatus(november)).toBe('선입금');
   expect(november).toMatchObject({
     carry: BigInt(-70000),
     applied: BigInt(50000),
@@ -712,7 +706,6 @@ test('완납 후 잔액이 남으면 납부완료 집계를 유지하고 선입�
     status: '납부완료'
   });
   const december = getMonthlyPreviewRows(ledger, '2026-12')[0];
-  expect(getMonthlyBadgeStatus(december)).toBe('일부납부');
   expect(december).toMatchObject({
     carry: BigInt(-20000),
     applied: BigInt(20000),
@@ -727,9 +720,7 @@ test('완납 후 잔액이 남으면 납부완료 집계를 유지하고 선입�
       amount: '100000'
     }))
   };
-  const fullyApplied = getMonthlyPreviewRows(exhausted, '2026-11')[0];
-  expect(getMonthlyBadgeStatus(fullyApplied)).toBe('납부완료');
-  expect(fullyApplied).toMatchObject({
+  expect(getMonthlyPreviewRows(exhausted, '2026-11')[0]).toMatchObject({
     carry: BigInt(-50000),
     prepaid: BigInt(0),
     balance: BigInt(0),

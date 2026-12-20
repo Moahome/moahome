@@ -35,7 +35,7 @@ const ReportDownload = dynamic(() => import('@/shared/ui/report-download').then(
 });
 
 // 서식 변경 후 열린 미리보기에 이전 PDF·PNG가 남지 않도록 보고서 캐시 키에 서식 버전을 포함합니다.
-const MONTHLY_REPORT_LAYOUT_VERSION = 5;
+const MONTHLY_REPORT_LAYOUT_VERSION = 4;
 
 /** 다운로드를 열 때 현재 권한에서 확인한 빌라 이름·원장·조회 조건을 같은 자료로 고정합니다. */
 export function MonthlyExportButton({
@@ -66,7 +66,6 @@ export function MonthlyExportButton({
     <>
       <Button
         variant={'outline'}
-        size={'sm'}
         disabled={busy || !context.data?.name || selectedRowKeys?.length === 0}
         onClick={() => {
           if (!context.data?.name || selectedRowKeys?.length === 0)
