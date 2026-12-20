@@ -3748,12 +3748,179 @@ class PaymentPersistenceTest {
 		assertThatThrownBy(() -> jdbc.update("update expenses set bank_transaction_id=? where id=?", source, manual.id()))
 		    .isInstanceOf(DataAccessException.class);
 		banking.linkManualExpense(user, property, source, manual.id());
+		assertThatThrownBy(() -> banking.cancelExpense(user, property, manual.id()))
+		    .hasMessage("EXPENSE_CANCEL_NOT_ALLOWED");
 		assertThatThrownBy(() -> jdbc.update("update expenses set bank_transaction_id=null where id=?", manual.id()))
 		    .isInstanceOf(DataAccessException.class);
 		assertThatThrownBy(() -> jdbc.update("update bank_transactions set transfer_candidate=true where id=?", source))
 		    .isInstanceOf(DataAccessException.class);
 		assertThatThrownBy(() -> jdbc.update("delete from expense_bank_links where bank_transaction_id=?", source))
 		    .isInstanceOf(DataAccessException.class);
+	}
+
+	/** 취소를 동시에 요청하거나 새 분류 뒤 다시 요청해도 최초 확정과 동별 배분은 감사로만 남습니다. */
+	@Test
+	void bankExpenseCancellationKeepsCashAndAllowsOnlyFreshReclassification() throws Exception {
+		List<UUID> targets = manualIncomeBuildings();
+		UUID account = bankAccountSettings.read(user, property).accountId();
+		seedAccountOpening(account, "500000");
+		UUID source = importPendingExpense(csv("거래일,적요,출금액,입금액\n2026-10-15,관리실,300000,0"), account);
+		var shares = targets.stream().map(id -> new BankingRequests.Allocation(id, null, null, null)).toList();
+		var input = new BankingRequests.Expense("관리실", null, "EQUAL", true, shares, "801");
+		UUID expense = banking.confirmExpense(user, property, source, input).rows().getFirst().expense().id();
+		assertThat(payableCost()).isEqualByComparingTo("300000");
+		var cash = cashBalances.workspace(user, property, "2026-10", account);
+		assertThat(cash.buildings()).hasSize(2).allMatch(row -> "150000".equals(row.expense()));
+		assertThatThrownBy(() -> banking.cancelExpense(users.saveAndFlush(User.create("다른관리자", null)).getId(),
+		    property, expense)).isInstanceOf(AuthException.class);
+		assertThatThrownBy(() -> banking.cancelExpense(user, property, source)).hasMessage("EXPENSE_NOT_FOUND");
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			banking.cancelExpense(user, property, expense);
+			status.setRollbackOnly();
+		});
+		assertThat(banking.workspace(user, property).rows().getFirst().expense().id()).isEqualTo(expense);
+
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			List<Future<String>> results = new ArrayList<>();
+			for (int i = 0; i < 2; i++)
+				results.add(pool.submit(() -> {
+					start.await();
+					return banking.cancelExpense(user, property, expense).rows().getFirst().status();
+				}));
+			start.countDown();
+			for (Future<String> result : results)
+				assertThat(result.get(15, TimeUnit.SECONDS)).isEqualTo("PENDING");
+		}
+		var canceled = banking.cancelExpense(user, property, expense);
+		assertThat(canceled.rows()).singleElement().satisfies(row -> {
+			assertThat(row.id()).isEqualTo(source);
+			assertThat(row.expense()).isNull();
+		});
+		assertThat(canceled.rules()).isEmpty();
+		assertThat(canceled.expenseRevisions()).containsEntry(source, 1L);
+		assertThat(payableCost()).isZero();
+		var after = cashBalances.workspace(user, property, "2026-10", account);
+		assertThat(after.buildings()).hasSize(2).allMatch(row -> "0".equals(row.expense()));
+		assertThat(after.accounts().getFirst().calculatedBalance()).isEqualTo("200000");
+		assertThat(jdbc.queryForObject("select deleted_by from expenses where id=? and canceled_bank_transaction_id=?",
+		    UUID.class, expense, source)).isEqualTo(user);
+		assertThat(jdbc.queryForObject("select count(*) from expense_allocations where expense_id=?",
+		    Integer.class, expense)).isEqualTo(2);
+		assertThatThrownBy(() -> jdbc.update("update expenses set deleted_at=now() where id=?", expense))
+		    .isInstanceOf(DataAccessException.class);
+		assertThatThrownBy(() -> banking.confirmExpense(user, property, source, input))
+		    .hasMessage("EXPENSE_REVISION_CONFLICT");
+		var changed = new BankingRequests.Expense("청소비", null, "EQUAL", false, shares, "802", false, 1);
+		var saved = banking.confirmExpense(user, property, source, changed).rows().getFirst().expense();
+		assertThat(saved.id()).isNotEqualTo(expense);
+		assertThat(banking.cancelExpense(user, property, expense).rows().getFirst().expense()).isEqualTo(saved);
+		assertThat(payableCost()).isEqualByComparingTo("300000");
+	}
+
+	/** 같은 은행 원본을 환급으로 다시 분류한 뒤 이전 지출 취소를 재시도해도 환급은 유지합니다. */
+	@Test
+	void bankExpenseCancellationAllowsRefundWithoutRestoringExpense() {
+		UUID receipt = refundSource(), source = refundOutgoing("50000", "김대표");
+		var input = new BankingRequests.Expense("비용", null, "PROPERTY", false, List.of());
+		UUID expense = banking.confirmExpense(user, property, source, input).rows().stream()
+		    .filter(row -> row.id().equals(source)).findFirst().orElseThrow().expense().id();
+		banking.cancelExpense(user, property, expense);
+		var refund = paymentRefunds.confirm(user, property,
+		    new PaymentRefundRequests.Create(UUID.randomUUID(), source, receipt));
+		var saved = banking.cancelExpense(user, property, expense).rows().stream()
+		    .filter(row -> row.id().equals(source)).findFirst().orElseThrow();
+		assertThat(saved.expense().id()).isEqualTo(refund.id());
+		assertThat(saved.expense().refundPaymentId()).isEqualTo(receipt);
+		assertThatThrownBy(() -> banking.cancelExpense(user, property, refund.id())).hasMessage("EXPENSE_NOT_FOUND");
+	}
+
+	/** 외부 회수 이력은 남기되 취소한 지출의 몫은 새 배분이 다시 사용할 수 있어야 합니다. */
+	@Test
+	void bankExpenseCancellationReleasesRecoveryAndRejectsOldUpload() {
+		List<UUID> targets = manualIncomeBuildings();
+		var file = csv("거래일,적요,출금액,입금액\n2026-10-15,공동비,3000,0");
+		UUID preview = banking.preview(user, property, file).rows().getFirst().id();
+		var shares = List.of(new BankingRequests.Allocation(targets.getFirst(), null, "2000", null),
+		    new BankingRequests.Allocation(null, "외부", "1000", null));
+		var input = new BankingRequests.Expense("공동비", null, "AMOUNT", false, shares);
+		var selection = new BankingRequests.Import(List.of(new BankingRequests.Selection(preview, null, null, null, input)));
+		var bank = banking.upload(user, property, file, selection).rows().getFirst();
+		UUID payment = UUID.randomUUID();
+		service.manual(user, property, new PaymentRequests.Manual(payment, null, bank.date(), "1000", bank.accountId(),
+		    "OTHER", "외부", "분담금", null, null));
+		UUID original = cashBalances.workspace(user, property, "2026-10").externals().getFirst().id();
+		cashBalances.settle(user, property,
+		    new BankingBalanceRequests.Settlement(UUID.randomUUID(), original, payment, "1000"));
+		banking.cancelExpense(user, property, bank.expense().id());
+		assertThatThrownBy(() -> banking.upload(user, property, file, selection)).hasMessage("EXPENSE_REVISION_CONFLICT");
+		var after = cashBalances.workspace(user, property, "2026-10");
+		assertThat(after.externals()).isEmpty();
+		assertThat(after.incomes()).singleElement().satisfies(value -> assertThat(value.available()).isEqualTo("1000"));
+		banking.confirmExpense(user, property, bank.id(),
+		    new BankingRequests.Expense("공동비", null, "AMOUNT", false, shares, null, false, 1));
+		UUID replacement = cashBalances.workspace(user, property, "2026-10").externals().getFirst().id();
+		assertThat(replacement).isNotEqualTo(original);
+		cashBalances.settle(user, property,
+		    new BankingBalanceRequests.Settlement(UUID.randomUUID(), replacement, payment, "1000"));
+		assertThat(count("external_settlement_links")).isEqualTo(2);
+	}
+
+	/** 미지급금의 지급 원본과 마감된 출금은 확정 취소로 유효 집계에서 빼지 않습니다. */
+	@Test
+	void bankExpenseCancellationRespectsPayableLinksAndClosing() {
+		UUID cost = payables.workspace(user, property).accounts().stream()
+		    .filter(value -> value.code().equals("802")).findFirst().orElseThrow().id();
+		UUID payable = UUID.randomUUID(), link = UUID.randomUUID();
+		payables.create(user, property, new PayableRequests.Create(payable, LocalDate.of(2026, 10, 1),
+		    "청소비", "업체", null, cost, null, "30000"));
+		UUID source = refundOutgoing("30000", "청소");
+		var input = new BankingRequests.Expense("청소비", null, "PROPERTY", false, List.of(), "802");
+		UUID expense = banking.confirmExpense(user, property, source, input).rows().getFirst().expense().id();
+		payables.settle(user, property, payable, new PayableRequests.Settle(link, expense));
+		assertThatThrownBy(() -> banking.cancelExpense(user, property, expense)).hasMessage("EXPENSE_PAYABLE_LINKED");
+		payables.cancelPayment(user, property, payable, link);
+		jdbc.update("""
+		    insert into monthly_settlement_events(property_id,month,revision,request_id,action,actor_id,
+		        actor_name_encrypted,acted_at,report_encrypted)
+		    values (?,date '2026-10-01',1,?,'CLOSE',?,'actor',now(),'report')
+		    """, property, UUID.randomUUID(), user);
+		assertThatThrownBy(() -> banking.cancelExpense(user, property, expense))
+		    .hasStackTraceContaining("Monthly settlement period locked");
+		assertThat(banking.workspace(user, property).rows().getFirst().expense().id()).isEqualTo(expense);
+		jdbc.update("""
+		    insert into monthly_settlement_events(property_id,month,revision,request_id,action,actor_id,
+		        actor_name_encrypted,acted_at,reason_encrypted)
+		    values (?,date '2026-10-01',2,?,'REOPEN',?,'actor',now(),'reason')
+		    """, property, UUID.randomUUID(), user);
+		banking.cancelExpense(user, property, expense);
+		assertThat(payables.workspace(user, property).items().getFirst().payments().getFirst().path())
+		    .isEqualTo("/banking/transactions/" + source);
+	}
+
+	/** 기존 거래와 확정 지출이 있는 직전 스키마에 취소용 FK를 추가해도 원본 연결이 유지됩니다. */
+	@Test
+	void bankExpenseCancellationMigrationPreservesConfirmedSource() {
+		UUID source = refundOutgoing("30000", "청소");
+		var input = new BankingRequests.Expense("청소비", null, "PROPERTY", false, List.of());
+		UUID expense = banking.confirmExpense(user, property, source, input).rows().getFirst().expense().id();
+		String schema = "expense_cancel_" + UUID.randomUUID().toString().replace("-", "");
+		Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
+		    .schemas(schema).defaultSchema(schema).target("20261205035922").load().migrate();
+		try {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				for (String table : List.of("users", "properties", "bank_accounts", "bank_transactions", "expenses"))
+					copyPreviousTable(schema, table);
+			});
+			Flyway upgrade = Flyway.configure().dataSource(POSTGRES.jdbcUrl(), POSTGRES.username(), "")
+			    .schemas(schema).defaultSchema(schema).target("20261220005227").load();
+			assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(1);
+			upgrade.validate();
+			assertThat(jdbc.queryForObject("select bank_transaction_id from " + schema
+			    + ".expenses where id=? and canceled_bank_transaction_id is null", UUID.class, expense)).isEqualTo(source);
+		} finally {
+			jdbc.execute("drop schema " + schema + " cascade");
+		}
 	}
 
 	/** 별개 출금의 명시적 확인은 새 지출을 허용하지만 이미 확정한 두 지출의 병합은 거부합니다. */

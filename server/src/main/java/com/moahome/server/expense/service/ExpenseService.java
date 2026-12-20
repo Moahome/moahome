@@ -86,10 +86,14 @@ public class ExpenseService {
 			throw new ExpenseException("BANK_TRANSFER_CONFLICT");
 		if (!"EXPENSE".equals(original.getDirection()) || original.getDeletedAt() != null)
 			throw new ExpenseException("INVALID_BANK_SELECTION");
+		// 같은 파일 재전송이나 다른 창의 이전 확정 요청으로 취소된 분류가 되살아나지 않게 합니다.
+		List<Expense> history = expenses.findConfirmationHistory(original.getPropertyId(), original.getId());
+		if (request.expenseRevision() != history.stream().filter(e -> e.getCanceledBankTransactionId() != null).count())
+			throw new ExpenseException("EXPENSE_REVISION_CONFLICT");
 		List<Expense.Share> shares = shares(original.getPropertyId(), request);
 		List<BigDecimal> amounts = Expense.allocate(original.getAmount(), request.mode(), shares);
 		String category = TextValues.required(request.category(), 100), note = TextValues.optional(request.note(), 500);
-		var previous = expenses.findByBankTransactionId(original.getId());
+		var previous = history.stream().filter(e -> original.getId().equals(e.getBankTransactionId())).findFirst();
 		if (previous.isPresent()) {
 			var e = previous.get();
 			expenseAccounts.requireSameInitial(original.getPropertyId(), e.getAccountingAccountId(), request.accountCode());

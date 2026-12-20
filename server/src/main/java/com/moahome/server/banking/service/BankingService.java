@@ -51,6 +51,8 @@ public class BankingService {
 
 	private final ExpenseRepository expenses;
 
+	private final PayableSettlementRepository payableSettlements;
+
 	private final ExpenseAllocationRepository allocations;
 
 	private final ExpenseService expenseService;
@@ -84,7 +86,9 @@ public class BankingService {
 	    IncomeAllocationService incomeAllocationService,
 	    ExpenseAccountService expenseAccounts,
 	    AccountingAccountRepository accountingAccounts, BankTransferPostingService transferPostings,
-	    AccountingTransferService accountingTransfers, PaymentRefundService refunds) {
+	    AccountingTransferService accountingTransfers, PaymentRefundService refunds,
+	    PayableSettlementRepository payableSettlements) {
+		this.payableSettlements = payableSettlements;
 		this.refunds = refunds;
 		this.access = access;
 		this.properties = properties;
@@ -283,7 +287,11 @@ public class BankingService {
 			        return new BankingResponse.Account(a.getId(), a.getBankName(), a.getAccountLast4(), a.getAlias(),
 			            a.isPrimary(), a.getStatus().name(), a.getBankCode(), BankImportFormat.support(a.getBankCode()),
 			            a.availableFrom(firstUse), a.getValidTo(), firstUse != null);
-		        }).toList(), expenseAccounts.options(property), deletionGroups(property, rows));
+		        }).toList(), expenseAccounts.options(property), deletionGroups(property, rows),
+		    expenses.cancellationCounts(property).stream()
+		        .filter(count -> byId.containsKey(count.getTransactionId()))
+		        .collect(Collectors.toMap(ExpenseRepository.CancellationCount::getTransactionId,
+		            ExpenseRepository.CancellationCount::getRevision)));
 	}
 
 	/** 취소 후에도 연결 식별자를 별도로 제공해 다른 통장·페이지의 상대 거래까지 함께 선택합니다. */
@@ -527,6 +535,45 @@ public class BankingService {
 		    .filter(t -> property.equals(t.getPropertyId()) && t.getDeletedAt() == null)
 		    .orElseThrow(() -> new BankingException("BANK_TRANSACTION_NOT_FOUND"));
 		expenseService.confirm(original, request, user);
+		return workspace(user, property);
+	}
+
+	/** 같은 출금의 취소·외부 회수가 직렬화되도록 관리대상 잠금 후 확정본을 다시 읽습니다. */
+	private Expense lockExpense(UUID user, UUID property, UUID expenseId) {
+		requireManagementAccess(user, property);
+		properties.findForUnitUpdate(property).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_DENIED));
+		requireManagementAccess(user, property);
+		return expenses.findById(expenseId).filter(value -> property.equals(value.getPropertyId()))
+		    .orElseThrow(() -> new BankingException("EXPENSE_NOT_FOUND"));
+	}
+
+	/** 은행 출금의 확정만 변경하며 다른 정산 원천의 연결을 우회하지 않습니다. */
+	private BankTransaction requireChangeableSource(UUID property, Expense expense) {
+		UUID expenseId = expense.getId();
+		// 수동 지출의 원본 연결이나 지급·이체의 상대 원천을 한쪽만 취소하면 장부가 맞지 않습니다.
+		if (!"BANK_IMPORT".equals(expense.getSourceType()) || expense.getBankTransactionId() == null)
+			throw new BankingException("EXPENSE_CANCEL_NOT_ALLOWED");
+		var original = transactions.findById(expense.getBankTransactionId())
+		    .filter(source -> property.equals(source.getPropertyId()) && source.getDeletedAt() == null)
+		    .orElseThrow(() -> new BankingException("BANK_TRANSACTION_NOT_FOUND"));
+		if (payableSettlements.existsByExpenseIdAndStatus(expenseId, "ACTIVE"))
+			throw new BankingException("EXPENSE_PAYABLE_LINKED");
+		if (accountingTransfers.current(property).stream().anyMatch(match -> expenseId.equals(match.getExpenseId())))
+			throw new BankingException("BANK_TRANSFER_CANCEL_REQUIRED");
+
+		return original;
+	}
+
+	/** 출금 대신 확정 지출 ID를 잠금 안에서 확인해 늦은 재시도가 재분류한 새 지출을 취소하지 않게 합니다. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public BankingResponse.Workspace cancelExpense(UUID user, UUID property, UUID expenseId) {
+		Expense expense = lockExpense(user, property, expenseId);
+		if (expense.getCanceledBankTransactionId() != null)
+			return workspace(user, property);
+
+		requireChangeableSource(property, expense);
+		expense.cancelBankConfirmation(user, OffsetDateTime.now(clock));
+		expenses.flush();
 		return workspace(user, property);
 	}
 

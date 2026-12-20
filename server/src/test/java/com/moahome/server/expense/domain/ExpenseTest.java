@@ -1,11 +1,31 @@
 package com.moahome.server.expense.domain;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.*;
+import com.moahome.server.expense.exception.ExpenseException;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class ExpenseTest {
+	@Test
+	void cancelBankConfirmationPreservesOriginalAndFirstActor() {
+		UUID actor = UUID.randomUUID(), bank = UUID.randomUUID(), property = UUID.randomUUID();
+		OffsetDateTime at = OffsetDateTime.now();
+		Expense expense = Expense.create(property, bank, UUID.randomUUID(), at.toLocalDate(), "비용", null,
+		    BigDecimal.TEN, "PROPERTY", false, "key", actor, at);
+		expense.cancelBankConfirmation(actor, at);
+		expense.cancelBankConfirmation(UUID.randomUUID(), at.plusDays(1));
+		assertThat(expense.getBankTransactionId()).isNull();
+		assertThat(expense.getCanceledBankTransactionId()).isEqualTo(bank);
+		assertThat(expense.getDeletedBy()).isEqualTo(actor);
+		assertThat(expense.getDeletedAt()).isEqualTo(at);
+		Expense manual = Expense.manual(UUID.randomUUID(), property, UUID.randomUUID(), at.toLocalDate(),
+		    "비용", null, BigDecimal.TEN, "PROPERTY", actor, at);
+		assertThatThrownBy(() -> manual.cancelBankConfirmation(actor, at)).isInstanceOf(ExpenseException.class);
+	}
+
+
 	Expense.Share share(String label, String amount, String percentage) {
 		return new Expense.Share(null, label, amount, percentage);
 	}

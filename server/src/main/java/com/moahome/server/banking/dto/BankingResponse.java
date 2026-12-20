@@ -94,7 +94,13 @@ public final class BankingResponse {
 
 	public record Workspace(UUID propertyId, LocalDate asOf, List<Building> buildings, List<Unit> units,
 	    List<Transaction> rows, List<Rule> rules, List<Account> accounts,
-	    List<ExpenseAccountOption> expenseAccounts, List<DeletionGroup> deletionGroups) {
+	    List<ExpenseAccountOption> expenseAccounts, List<DeletionGroup> deletionGroups, Map<UUID, Long> expenseRevisions) {
+		public Workspace(UUID propertyId, LocalDate asOf, List<Building> buildings, List<Unit> units,
+		    List<Transaction> rows, List<Rule> rules, List<Account> accounts,
+		    List<ExpenseAccountOption> expenseAccounts, List<DeletionGroup> deletionGroups) {
+			this(propertyId, asOf, buildings, units, rows, rules, accounts, expenseAccounts, deletionGroups, Map.of());
+		}
+
 		public Workspace(UUID propertyId, LocalDate asOf, List<Building> buildings, List<Unit> units,
 		    List<Transaction> rows, List<Rule> rules, List<Account> accounts, List<ExpenseAccountOption> expenseAccounts) {
 			this(propertyId, asOf, buildings, units, rows, rules, accounts, expenseAccounts, List.of());

@@ -30,7 +30,13 @@ public final class BankingRequests {
 	    @NotNull @Pattern(regexp = "EQUAL|RATIO|AMOUNT|PROPERTY") String mode, boolean saveAsRule,
 	    @NotNull @Size(max = 100) List<@NotNull @Valid Allocation> allocations,
 	    @Pattern(regexp = "8[0-9]{2}") String accountCode,
-	    @JsonSetter(nulls = Nulls.AS_EMPTY) boolean separateExpense) {
+	    @JsonSetter(nulls = Nulls.AS_EMPTY) boolean separateExpense,
+	    @JsonSetter(nulls = Nulls.AS_EMPTY) @PositiveOrZero long expenseRevision) {
+		public Expense(String category, String note, String mode, boolean saveAsRule, List<Allocation> allocations,
+		    String accountCode, boolean separateExpense) {
+			this(category, note, mode, saveAsRule, allocations, accountCode, separateExpense, 0);
+		}
+
 		public Expense(String category, String note, String mode, boolean saveAsRule, List<Allocation> allocations,
 		    String accountCode) {
 			this(category, note, mode, saveAsRule, allocations, accountCode, false);

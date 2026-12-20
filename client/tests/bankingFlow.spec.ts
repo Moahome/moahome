@@ -7747,6 +7747,171 @@ test('입금 외부 동 배분·남은 1원·보관금과 기존 외부 부담�
   await expect(funds).toContainText('346,963원');
 });
 
+/** 출금 한 건을 두 동에 균등 배분한 확정본으로 취소를 검증합니다. */
+function confirmedExpenseFixture() {
+  const data = settlementFixture();
+  const bank: BankingTransaction = {
+    ...row(97001, 'EXPENSE', '관리실', '300000'),
+    accountId: SETTLEMENT_ACCOUNT,
+    sourceType: 'BANK_IMPORT',
+    status: 'CONFIRMED',
+    expense: {
+      id: id(97002),
+      category: '관리실',
+      accountCode: '801',
+      accountName: '일반관리비',
+      mode: 'EQUAL',
+      note: '',
+      saveAsRule: false,
+      allocations: ['102동', '103동'].map((label, i) => ({
+        buildingId: id(i + 3),
+        label,
+        amount: '150000',
+        percentage: null
+      }))
+    }
+  };
+  data.banking.buildings.push({
+    id: id(4),
+    label: '103동'
+  });
+  data.banking.rows = [bank];
+  data.payments.payments = [];
+
+  return {
+    data,
+    bank
+  };
+}
+
+for (const width of [1440, 390]) {
+  test(`일반 지출 확정 취소 ${width}px에서 은행 출금 유지와 재분류를 확인한다`, async ({ page }, testInfo) => {
+    await page.setViewportSize({
+      width,
+      height: 850
+    });
+    const {
+      data,
+      bank
+    } = confirmedExpenseFixture();
+    await mockSettlement(page, undefined, 0, () => data);
+    const headers = {
+      'Access-Control-Allow-Origin': 'http://localhost:3100',
+      'Access-Control-Allow-Credentials': 'true'
+    };
+    let attempts = 0;
+    await page.route(`**/banking/expenses/${bank.expense!.id}/cancel`, async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fallback();
+      expect(route.request().method()).toBe('POST');
+      attempts++;
+      data.banking.rows = [{
+        ...bank,
+        status: 'PENDING',
+        expense: null
+      }];
+      data.banking.expenseRevisions = {
+        [bank.id]: 1
+      };
+      // PC에서는 서버 저장 후 응답만 유실시켜 같은 확정 ID로 재시도합니다.
+      if (width === 1440 && attempts === 1)
+        return route.abort('failed');
+      await route.fulfill({
+        headers,
+        json: data.banking
+      });
+    });
+    await page.route(`**/banking/transactions/${bank.id}/expense`, async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fallback();
+      expect(route.request().postDataJSON()).toMatchObject({
+        expenseRevision: 1,
+        category: '청소비'
+      });
+      data.banking.rows = [{
+        ...bank,
+        expense: {
+          ...bank.expense!,
+          id: id(97003),
+          category: '청소비'
+        }
+      }];
+      await route.fulfill({
+        headers,
+        json: data.banking
+      });
+    });
+    const base = `/manage/${SETTLEMENT_PROPERTY}/banking/transactions`;
+    await page.goto(`${base}?month=2026-10`);
+    await page.getByRole('row').filter({
+      hasText: '관리실'
+    }).click();
+    const button = (name: string) => page.getByRole('button', {
+      name,
+      exact: true
+    });
+    const cancel = button('취소');
+    await expect(cancel).toBeVisible();
+    if (width === 1440) {
+      await page.setViewportSize({
+        width,
+        height: 560
+      });
+      const body = page.getByRole('dialog', {
+        name: '지출 상세'
+      }).locator('div[data-refund]').first();
+      await expect(body).toHaveCSS('scrollbar-width', 'none');
+      expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+      await cancel.scrollIntoViewIfNeeded();
+      await expect(cancel).toBeInViewport();
+    }
+    await page.screenshot({
+      path: testInfo.outputPath('cancelExpense.png'),
+      fullPage: true
+    });
+    await cancel.click();
+    await expect(page.getByText('은행 출금은 그대로', {
+      exact: false
+    })).toBeVisible();
+    await button('유지').click();
+    expect(attempts).toBe(0);
+    await cancel.click();
+    const accept = button('취소 확인');
+    if (width === 1440) {
+      await accept.evaluate((element: HTMLButtonElement) => {
+        element.click();
+        element.click();
+      });
+      await expect(page.getByRole('alert').filter({
+        hasText: '서버에 연결하지 못했어요'
+      })).toBeVisible();
+      expect(attempts).toBe(1);
+    }
+    await accept.click();
+    await expect(cancel).toHaveCount(0);
+    await expect(page.getByRole('list', {
+      name: '동별 배분 내역'
+    })).toHaveCount(0);
+    await expect(button('지출 확정')).toBeVisible();
+    expect(attempts).toBe(width === 1440 ? 2 : 1);
+    if (width === 390) {
+      await page.reload();
+      await expect(button('지출 확정')).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(bank.id));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      return;
+    }
+    await page.getByRole('textbox', {
+      name: '지출명'
+    }).fill('청소비');
+    await button('지출 확정').click();
+    await expect(page.getByRole('heading', {
+      name: '청소비'
+    })).toBeVisible();
+    await expect(cancel).toBeVisible();
+  });
+}
+
 for (const width of [1440, 390]) {
   test(`수동 지출 은행 연결 ${width}: 응답 유실 재시도와 기존 배분·목록 한 건 유지`, async ({ page }, testInfo) => {
     await page.setViewportSize({
@@ -7857,6 +8022,10 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('기존 수동 지출과 연결된 은행 출금입니다.', {
       exact: false
     })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: '취소',
+      exact: true
+    })).toHaveCount(0);
     await expect(page.getByText('기존 메모', {
       exact: true
     })).toBeVisible();

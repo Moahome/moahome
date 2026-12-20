@@ -68,7 +68,7 @@ class MonthlySettlementClosingPersistenceTest {
 			    values (?,?, '테스트', '081','은행','cipher',?,'1234',true,'2026-01-01','ACTIVE',now(),now(),0)
 			    """, account, property, "a".repeat(64));
 			addExpense(jdbc, actor, property, account, original, "2026-11-10");
-			var flyway = Flyway.configure().dataSource(source).load();
+			var flyway = Flyway.configure().dataSource(source).target("20261205035922").load();
 			assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
 			flyway.validate();
 			assertThat(jdbc.queryForObject("select total_amount from expenses where id = ?", Integer.class, original)).isEqualTo(100);

@@ -55,7 +55,12 @@ class BankingControllerTest {
 		mvc.perform(multipart(base() + "/import")).andExpect(status().isUnauthorized());
 		mvc.perform(post(base() + "/transactions/" + transaction + "/expense").contentType(MediaType.APPLICATION_JSON)
 		    .content("{}")).andExpect(status().isUnauthorized());
+		String cancelUrl = base() + "/expenses/" + transaction + "/cancel";
+		mvc.perform(post(cancelUrl)).andExpect(status().isUnauthorized());
 		verifyNoInteractions(service);
+		mvc.perform(post(cancelUrl).with(identity())).andExpect(status().isOk())
+		    .andExpect(header().string("Cache-Control", "no-store"));
+		verify(service).cancelExpense(user, property, transaction);
 		mvc.perform(get(base() + "/workspace").with(identity())).andExpect(status().isOk())
 		    .andExpect(header().string("Cache-Control", "no-store"));
 		verify(service).workspace(user, property);

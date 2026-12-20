@@ -24,6 +24,9 @@ public class Expense {
 	@Column(name = "bank_transaction_id")
 	private UUID bankTransactionId;
 
+	@Column(name = "canceled_bank_transaction_id")
+	private UUID canceledBankTransactionId;
+
 	@Column(name = "source_type", nullable = false, length = 20)
 	private String sourceType;
 
@@ -66,6 +69,20 @@ public class Expense {
 
 	@Column(name = "deleted_by")
 	private UUID deletedBy;
+
+	/** 은행 출금은 유지하고 이 확정 건만 비활성화합니다. 재시도가 최초 취소 감사를 바꾸지 않습니다. */
+	public void cancelBankConfirmation(UUID actor, OffsetDateTime at) {
+		if (!"BANK_IMPORT".equals(sourceType) || actor == null || at == null)
+			throw new ExpenseException("EXPENSE_CANCEL_NOT_ALLOWED");
+		if (canceledBankTransactionId != null)
+			return;
+		if (bankTransactionId == null || deletedAt != null)
+			throw new ExpenseException("EXPENSE_CANCEL_NOT_ALLOWED");
+		canceledBankTransactionId = bankTransactionId;
+		bankTransactionId = null;
+		deletedAt = at;
+		deletedBy = actor;
+	}
 
 	/** 확정 원본과 배분 이력은 보존하고 수동 지출 삭제를 한 번만 기록해 활성 집계에서 취소합니다. */
 	public void removeManual(UUID actor, OffsetDateTime at) {

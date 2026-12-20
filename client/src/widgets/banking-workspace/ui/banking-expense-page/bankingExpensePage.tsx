@@ -5,11 +5,6 @@ import {
   ClientModal
 } from '@/shared/ui/client-modal';
 
-import {
-  capturePropertyQueryScope,
-  setPropertyQueryData
-} from '@/entities/property';
-
 import { LoadingState } from '@/shared/ui/state-message';
 
 import {
@@ -25,23 +20,14 @@ import { ListHeader } from '@/shared/ui/list-header';
 import { RequestError } from '@/shared/ui/server-connection-error';
 import { ServiceIcon } from '@/shared/ui/service-icon';
 import { Toast } from '@/shared/ui/toast';
+import { useQuery } from '@tanstack/react-query';
 import {
-  useQuery,
-  useQueryClient
-} from '@tanstack/react-query';
-import {
-  useRef,
   useState,
   type ReactNode
 } from 'react';
-import {
-  bankingError,
-  confirmBankingExpense,
-  getBankingWorkspace
-} from '../../api/bankingApi';
+import { getBankingWorkspace } from '../../api/bankingApi';
 import type { ExpenseDraft } from '../../api/bankingApiTypes';
 import {
-  calculateExpenseAllocation,
   createExpenseDraft,
   sortExpenseLabels
 } from '../../model/expenseAllocation';
@@ -52,6 +38,7 @@ import { BankRefund } from '../_components/bank-refund/bankRefund';
 import { ManualExpenseLink } from '../_components/manual-expense-link/manualExpenseLink';
 import { getManualExpenseLinkCandidates } from '../../model/manualExpenseLink';
 import { ExpenseAccountReview } from './_components/expense-account-review/expenseAccountReview';
+import { useExpenseConfirmation } from './_hooks/useExpenseConfirmation';
 import { useBankRefundOwner } from './_hooks/useBankRefundOwner';
 import styles from './bankingExpensePage.module.css';
 
@@ -69,8 +56,6 @@ export function BankingExpensePage({
 }) {
   const session = useSession();
   const management = useManagementContext(session.data?.id, propertyId, false);
-  const propertyScope = capturePropertyQueryScope(session.data?.id, propertyId);
-  const cache = useQueryClient();
   const queryKey = ['banking-workspace', session.data?.id, propertyId];
   const workspace = useQuery({
     queryKey,
@@ -86,10 +71,13 @@ export function BankingExpensePage({
   const [edited, setEdited] = useState<ExpenseDraft | null>(null);
   const [separateExpense, setSeparateExpense] = useState(false);
   const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingAccount, setEditingAccount] = useState(false);
+  const confirmation = useExpenseConfirmation(propertyId, setBusy, (message) => {
+    setEdited(null);
+    setSeparateExpense(false);
+    setNotice(message);
+  });
   const row = workspace.data?.rows.find((item) => (item.id === transactionId || item.expense?.id === transactionId) && item.direction === 'EXPENSE');
   const savedRefundId = row?.expense?.refundPaymentId ? row.expense.id : undefined;
   const refundOwner = useBankRefundOwner(propertyId, row?.expense);
@@ -210,41 +198,12 @@ export function BankingExpensePage({
     && row.status === 'CONFIRMED' && !refundView && row.expense?.accountCode !== '103';
   const hasManualCandidate = getManualExpenseLinkCandidates(row, workspace.data.rows).length > 0;
 
-  async function confirm() {
-    if (!row || busyRef.current)
-      return;
-    const calculated = calculateExpenseAllocation(row.amount, draft);
-    if (calculated.error) {
-      setError(calculated.error);
-
-      return;
-    }
-    busyRef.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      await cache.cancelQueries({
-        queryKey
-      });
-      const saved = await confirmBankingExpense(propertyId, row.id, {
-        ...draft,
-        separateExpense,
-        allocations: calculated.allocations
-      });
-      setPropertyQueryData(cache, queryKey, saved, propertyScope);
-      setEdited(null);
-      setNotice('지출을 확정했어요.');
-      // 원장에서 열린 지출을 확정하면 해당 동의 잔고와 누적 원장도 다시 조회합니다.
-      void cache.invalidateQueries({
-        queryKey: ['banking-balances', session.data?.id, propertyId]
-      });
-    } catch (failure) {
-      setError(bankingError(failure));
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
+  // 103 이체·환급·수동 지출은 각 원천의 연결 및 취소 절차를 유지합니다.
+  const changeableId = row.status === 'CONFIRMED' && row.expense && !refundView && !editingAccount
+    && row.sourceType !== 'MANUAL' && !row.expense.manualBankLinked && row.expense.accountCode !== '103'
+    ? row.expense.id : undefined;
+  const canceling = Boolean(changeableId && confirmation.cancelId === changeableId);
+  const submit = () => void confirmation.submit(row, draft, separateExpense, workspace.data.expenseRevisions?.[row.id]);
 
   const expenseName = row.expense?.category ?? row.payer;
   const accountAction = row.expense?.accountCode ? '과목 변경' : '과목 지정';
@@ -366,7 +325,7 @@ export function BankingExpensePage({
                     aria-label={accountAction}
                     aria-expanded={editingAccount}
                     title={accountAction}
-                    disabled={busy}
+                    disabled={busy || canceling}
                     onClick={() => setEditingAccount((open) => !open)}
                   >
                     <ServiceIcon
@@ -494,6 +453,59 @@ export function BankingExpensePage({
         )}
       </>
       )}
+      {changeableId && (
+        <footer
+          className={styles.cancellation}
+        >
+          {canceling && (
+            <p
+              role={'status'}
+            >
+              은행 출금은 그대로 두고 지출 확정을 취소할까요? 배분과 손익 반영이 해제되고 다시 분류할 수 있어요.
+              {row.expense?.allocations.some((part) => !part.buildingId) && ' 연결된 외부 회수액도 정산에서 빠집니다.'}
+            </p>
+          )}
+          {canceling && confirmation.error && (
+            <p
+              role={'alert'}
+            >
+              {confirmation.error}
+            </p>
+          )}
+          <div
+            className={styles.actions}
+          >
+            {canceling ? (
+              <>
+                <Button
+                  variant={'outline'}
+                  tone={'neutral'}
+                  disabled={busy}
+                  onClick={() => confirmation.selectCancellation('')}
+                >
+                  유지
+                </Button>
+                <Button
+                  tone={'danger'}
+                  loading={busy}
+                  onClick={submit}
+                >
+                  취소 확인
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant={'outline'}
+                tone={'danger'}
+                disabled={busy}
+                onClick={() => confirmation.selectCancellation(changeableId)}
+              >
+                취소
+              </Button>
+            )}
+          </div>
+        </footer>
+      )}
       {!refundView && !row.expense && (
       <>
         {(workspace.data.accounts ?? []).filter((account) => account.status === 'ACTIVE').length > 1 && (
@@ -537,11 +549,11 @@ export function BankingExpensePage({
           기존 수동 지출과 서로 다른 지출임을 확인했습니다.
         </label>
         )}
-        {error && (
+        {confirmation.error && (
         <p
           role={'alert'}
         >
-          {error}
+          {confirmation.error}
         </p>
         )}
         <div
@@ -550,9 +562,7 @@ export function BankingExpensePage({
           <Button
             disabled={busy || (hasManualCandidate && !separateExpense)}
             loading={busy}
-            onClick={() => {
-              void confirm();
-            }}
+            onClick={submit}
           >
             지출 확정
           </Button>
