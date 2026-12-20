@@ -49,7 +49,9 @@ export function getMonthlyReportDocument(data: MonthlyReportSnapshot): ReportDef
   } : range;
   const selectionLabel = selectedRows ? `선택 ${rows.length}${multipleMonths ? '건' : '세대'}` : `선택 ${new Set(rows.map((row) => row.unitId)).size}세대`;
   const sum = (key: 'carry' | 'billed' | 'applied' | 'balance' | 'prepaid') => sumMonthlyRangeRows(rows, summaryRange, key);
-  const balance = rows.some((row) => row.month === summaryRange.endMonth && row.settlementPending) ? '정산 확인 필요' : sum('balance');
+  // 보고서의 미수금 잔액은 종료 월의 미납에서 남은 선입금을 뺀 순액입니다. 원장의 미납액은 유지합니다.
+  const balance = rows.some((row) => row.month === summaryRange.endMonth && row.settlementPending)
+    ? '정산 확인 필요' : sum('balance') - sum('prepaid');
   const countLabel = `${rows.length}${multipleMonths ? '건 (세대·월)' : '세대'}`;
   const amountStart = multipleMonths ? 3 : 2;
 
@@ -111,14 +113,14 @@ export function getMonthlyReportDocument(data: MonthlyReportSnapshot): ReportDef
         row.carry,
         row.billed + (row.settlementAmount ?? BigInt(0)),
         ...(showApplied ? [row.applied] : []),
-        ...(showBalance ? [row.settlementPending ? '정산 확인 필요' : row.balance] : [])
+        ...(showBalance ? [row.settlementPending ? '정산 확인 필요' : row.balance - row.prepaid] : [])
       ]),
       getMonthlyBadgeStatus(row)
     ]),
     total: ['합계', ...(multipleMonths ? [''] : []), ...(prepaid ? ['', sum('prepaid'), ''] : ['', sum('carry'), sum('billed'), ...(showApplied ? [sum('applied')] : []), ...(showBalance ? [balance] : []), ''])],
     note: multipleMonths ? `※ 이월은 ${summaryRange.startMonth}, 미수·선입금은 ${summaryRange.endMonth} 기준 잔액입니다. 발생·수납 반영액만 합산하며 선택하지 않은 행은 제외합니다. 금액은 원 단위입니다.` : prepaid ? '※ 선입금 잔액은 당월까지 발생한 관리비를 차감하고 남은 월말 잔액입니다. 기존 인계 선납을 포함하며 당월 실제 입금액과 다릅니다. 금액은 원 단위입니다.' : unpaid
       ? '※ 미수금 잔액은 청구에 충당된 금액을 제외한 실제 미납 금액입니다. 금액은 원 단위입니다.'
-      : '※ 당월 수납 반영액은 청구에 충당된 금액이며 통장에 실제 입금된 금액과 다를 수 있습니다. 금액은 원 단위입니다.'
+      : `※ 당월 수납 반영액은 청구에 충당된 금액으로 실제 입금액과 다를 수 있습니다. ${showBalance ? '미수금 잔액의 음수는 남은 선입금입니다. ' : ''}금액은 원 단위입니다.`
   };
 }
 

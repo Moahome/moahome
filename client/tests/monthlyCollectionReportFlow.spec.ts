@@ -667,7 +667,7 @@ test('선입금 보고서는 이월·당월 발생 열 없이 차감 후 잔액�
 });
 
 for (const width of [1440]) {
-  test(`선택 수납 다운로드 ${width}px는 페이지 간 선택을 유지하고 선택한 세대만 Excel·PDF·PNG에 담는다`, async ({ page }) => {
+  test(`선택 수납 다운로드 ${width}px는 페이지 간 선택을 유지하고 선택한 세대만 Excel·PDF·PNG에 담는다`, async ({ page }, testInfo) => {
     test.setTimeout(60000);
     await page.setViewportSize({
       width,
@@ -692,7 +692,16 @@ for (const width of [1440]) {
         amount: '50000',
         status: 'ISSUED' as const
       }));
-      data.payments.payments = [];
+      // 같은 달 10만원 입금에서 5만원을 충당한 세대의 미수금 잔액은 -5만원으로 내보냅니다.
+      data.payments.payments = [{
+        ...data.payments.payments[2],
+        id: settlementId(13000),
+        unitId: data.payments.units[1].id,
+        status: 'CONFIRMED',
+        date: '2026-10-10',
+        amount: '100000',
+        allocations: []
+      }];
       data.payments.openingCredits = [];
       return data;
     };
@@ -781,6 +790,7 @@ for (const width of [1440]) {
     const xml = Object.values(files).map((file) => strFromU8(file)).join('');
     for (const label of ['102동 201호', '102동 202호', '102동 212호']) expect(xml).toContain(label);
     expect(xml).not.toContain('102동 203호');
+    expect(xml).toContain('>-50000<');
     await modal.getByRole('radio', {
       name: 'PDF',
       exact: true
@@ -814,6 +824,7 @@ for (const width of [1440]) {
     for (const label of ['102동 201호', '102동 202호', '102동 212호']) expect(text).toContain(label);
     expect(text).not.toContain('102동 203호');
     expect(text).toContain('150,000');
+    expect(text).toContain('-50,000원');
     await modal.getByRole('radio', {
       name: '이미지 (PNG)',
       exact: true
@@ -824,6 +835,7 @@ for (const width of [1440]) {
       exact: true
     }).click();
     const png = await pngReady;
+    await png.saveAs(testInfo.outputPath(png.suggestedFilename()));
     expect(png.suggestedFilename()).toBe(`모아빌라_수납현황_2026-10_전체_선택3세대.${pageCount > 1 ? 'zip' : 'png'}`);
     const bytes = new Uint8Array(await readFile((await png.path())!));
     const images = pageCount > 1 ? Object.values(unzipSync(bytes)) : [bytes];

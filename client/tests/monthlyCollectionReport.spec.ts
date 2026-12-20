@@ -201,13 +201,20 @@ test('음수 선입금 이월은 보고서·합계·Excel에서 부호와 붉은
   data.ledger.openingCredits = [];
   const document = getMonthlyReportDocument(data);
   expect(document.rows[0][2]).toBe(BigInt(-70000));
+  expect(document.rows[0][5]).toBe(BigInt(-20000));
   expect(document.rows[0].at(-1)).toBe('선입금');
   expect(document.total?.[2]).toBe(BigInt(-70000));
+  expect(document.total?.[5]).toBe(BigInt(-20000));
+  expect(getMonthlyReportMetrics(document).at(-1)).toMatchObject({
+    label: '미수금 잔액',
+    value: BigInt(-20000)
+  });
   expect(getMonthlyReportMetrics(document)[0].tone).toBe('danger');
   const workbook = await createMonthlyWorkbook(data);
   const files = unzipSync(new Uint8Array(await workbook.arrayBuffer()));
   const contents = Object.values(files).map((file) => strFromU8(file)).join('');
   expect(contents).toContain('-70000');
+  expect(contents).toContain('-20000');
   expect(contents.toUpperCase()).toContain('EF4444');
 });
 
@@ -224,6 +231,10 @@ test('선택한 세대만 보고서·합계·Excel에 포함하고 빈 선택은
   expect(xml).toContain('102동 101호');
   expect(xml).not.toContain('103동 201호');
   expect(JSON.stringify(data)).toBe(before);
+  // 미납 1만원과 선입금 5천원을 함께 선택하면 합계에는 차액만 남습니다.
+  data.selectedUnitIds = ['unit-0', 'unit-1'];
+  expect(getMonthlyReportDocument(data).total?.[5]).toBe(BigInt(5000));
+  data.selectedUnitIds = ['unit-0'];
   data.filters.building = '103동';
   expect(getMonthlyReportDocument(data).rows).toEqual([]);
   data.filters.building = '';
